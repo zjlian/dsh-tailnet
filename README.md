@@ -40,9 +40,9 @@ dsh plugin --profile desktop add dsh-tailnet
 Windows 上装好插件并加入网络后基本零配置：
 
 - **自动发现**：只在 ZeroTier 适配器所在子网（最大 `/24`）探测 `3080` 上的 DSH 登录页，最多 254 个地址，缓存 2 分钟；不碰普通网卡/局域网。
-- **自动启动本机 DSH Web**：若本机 ZeroTier 地址 `3080` 没在监听，用 Desktop 自带 CLI 启动镜像 profile `dsh-tailnet-web`（继承 Desktop 插件，排除 `desktop-host` 和 `dsh-tailnet` 自身）；已有监听则复用。插件退出/更新/重载时，会停掉自己启动的进程。
+- **自动启动本机 DSH Web**：若本机 ZeroTier 地址 `3080` 没在监听，用 Desktop 自带 CLI 启动镜像 profile `dsh-tailnet-web`（继承 Desktop 插件，排除 `desktop-host` 和 `dsh-tailnet` 自身）；已有监听则复用（旧的 `--profile web` 监听或非本次激活拥有的遗留镜像监听会被重启接管）。插件退出/更新/重载时，会停掉自己启动的进程。
 - **防火墙引导**：检测到 `3080` 在 ZeroTier 地址监听且缺入站规则时，弹说明窗 → UAC → 只放行 ZeroTier 网段的 TCP 3080。
-- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 DSH Web 启动令牌，且只给 ZeroTier 网段；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
+- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 DSH Web 启动令牌，且只给 ZeroTier 网段与回环地址；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
 - **手动主机**：设置 → 手动主机，每行 `名称 = URL`，支持任意 http(s) 端口/路径。适合非 3080、HTTPS 或不同子网。
 - **ZeroTier Central（可选）**：启动 DSH Desktop 前设置 `ZEROTIER_CENTRAL_TOKEN`（只读成员即可），重启后自动发现已授权且有 IPv4 的成员（最多 5 个网络）。未真机验证。
 
@@ -140,7 +140,6 @@ dsh-tailnet/
 - Host 路由：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner）、`GET /__dsh_tailnet/info`（匿名）。
 - 发布：`.github/workflows/publish.yml` 在 push 到 `main` 或手动 `workflow_dispatch` 时运行；版本未发布则经 GitHub OIDC Trusted Publishing 发布 npm，不需要 `NPM_TOKEN`。带 `-` 的版本发到 `next`。
 - 发新版：分支上改代码并验证 → 提升 `package.json` 版本 → 开 PR → 合并到 `main` → 等 Actions 发布。
-- 更细的接口契约见 [docs/DEV-CONTRACT.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/DEV-CONTRACT.md)。
 
 ## 许可证
 
