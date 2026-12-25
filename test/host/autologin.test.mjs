@@ -80,12 +80,13 @@ test('autologin: token endpoint requires consent and serves only a bare token on
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-server-'))
   const log = path.join(dir, 'web.log')
   const home = path.join(dir, 'home')
+  const audit = path.join(dir, 'autologin.log')
   fs.mkdirSync(home, { recursive: true })
   fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
   let server = null
   try {
     server = await startAutoLoginServer({
-      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {},
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {}, auditLogPath: audit,
     })
     assert.ok(server)
     const denied = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/__dsh_tailnet/login-token`)
@@ -94,6 +95,9 @@ test('autologin: token endpoint requires consent and serves only a bare token on
 
     writeAutoLoginConsent(home)
     assert.equal(await fetchAutoLoginToken('127.0.0.1', { timeoutMs: 1000 }), TOKEN)
+    const auditText = fs.readFileSync(audit, 'utf8')
+    assert.match(auditText, /token served to 127\.0\.0\.1/)
+    assert.equal(auditText.includes(TOKEN), false)
     const notFound = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/other`)
     assert.equal(notFound.status, 404)
   } finally {
