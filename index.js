@@ -125,7 +125,10 @@ export function apply(ctx, config = {}, overrides) {
     }
   }
 
-  return () => {
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
     // DSH awaits this disposer during shutdown (including the Desktop update
     // handoff): cancel a pending/in-flight auto-start before stopping the DSH
     // Web child this activation owns, so nothing can spawn after disposal.
@@ -133,4 +136,15 @@ export function apply(ctx, config = {}, overrides) {
     try { disposeAutoServe() } catch {}
     disposeRoutes()
   }
+
+  // Cordis calls a non-arrow `apply` with `new` (functions with a prototype
+  // are treated as constructors). A function returned from that call is used
+  // as the plugin instance instead of being collected as a disposer, so the
+  // cleanup must also be registered through ctx.effect. This is the path the
+  // real DSH loader takes on plugin reload and on the update shutdown.
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => cleanup, 'dsh-tailnet: cleanup')
+  }
+
+  return cleanup
 }

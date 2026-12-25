@@ -46,7 +46,7 @@ test('apply: registers state/config as auth:required and info as auth:anonymous 
   assert.equal(disposers.length, 0)
   const dispose = entry.apply(ctx, undefined)
   assert.equal(routes.size, 3)
-  assert.equal(disposers.length, 3)
+  assert.equal(disposers.length, 4)
 
   const state = routes.get(STATE_PATH)
   const config = routes.get(CONFIG_PATH)
@@ -64,6 +64,20 @@ test('apply: registers state/config as auth:required and info as auth:anonymous 
   dispose()
   assert.equal(routes.size, 0)
   dispose() // idempotent
+  assert.equal(routes.size, 0)
+})
+
+test('apply: cleanup is registered via ctx.effect, so Cordis constructor invocation still disposes', () => {
+  const { ctx, routes, disposers } = createFakeCtx()
+  // DSH loads this module as an object plugin; Cordis treats a non-arrow apply
+  // as a constructor. The returned cleanup becomes the instance and is NOT
+  // collected as a disposer — only effects registered through ctx.effect run.
+  const returned = new entry.apply(ctx, undefined)
+  assert.equal(typeof returned, 'function')
+  assert.ok(disposers.includes(returned), 'cleanup must be registered with ctx.effect, not only returned')
+
+  // Simulate Cordis discarding the constructor's return value.
+  for (const dispose of disposers) dispose()
   assert.equal(routes.size, 0)
 })
 
