@@ -322,7 +322,7 @@ function createTailnetHostView(options) {
       '      <p class="dsh-tailnet-stateText" data-part="stateText"></p>',
       '      <p class="dsh-tailnet-stateHint" data-part="stateHint"></p>',
       '      <p class="dsh-tailnet-stateCode" data-part="stateCode"></p>',
-      '      <button type="button" class="dsh-tailnet-retry" data-dsh-tailnet="retry"></button>',
+      '      <button type="button" class="dsh-tailnet-retry" data-part="retry" data-dsh-tailnet="retry"></button>',
       '    </div>',
       '  </div>',
       '</div>',
@@ -457,33 +457,32 @@ function createTailnetHostView(options) {
       } catch (_) {}
     };
     let loadRequested = false;
-    let lastError = null;
+    let loadAttempt = 0;
     const loadRemote = function () {
       if (ctx.closed || current !== ctx) return;
       ctx.remoteNavStarted = true;
+      const attempt = ++loadAttempt;
       try {
         const result = webview.loadURL(remoteUrl);
         if (result && typeof result.catch === 'function') {
           result.catch(function (error) {
-            if (ctx.closed || current !== ctx) return;
+            if (ctx.closed || current !== ctx || attempt !== loadAttempt) return;
             const message = error && error.message ? error.message : String(error);
             if (/ERR_ABORTED|-3\b/i.test(message)) return;
             ctx.phase = 'error';
-            lastError = { code: 0, reason: message };
-            setPhase(ctx, 'error', lastError);
+            setPhase(ctx, 'error', { code: 0, reason: message });
           });
         }
       } catch (error) {
+        if (attempt !== loadAttempt) return;
         ctx.phase = 'error';
-        lastError = { code: 0, reason: error && error.message ? error.message : String(error) };
-        setPhase(ctx, 'error', lastError);
+        setPhase(ctx, 'error', { code: 0, reason: error && error.message ? error.message : String(error) });
       }
     };
     const retryBtn = layer.querySelector('[data-dsh-tailnet="retry"]');
     const onRetry = function () {
       if (ctx.closed || current !== ctx || ctx.phase !== 'error') return;
       ctx.phase = 'loading';
-      lastError = null;
       setPhase(ctx, 'loading');
       loadRemote();
     };
@@ -519,9 +518,8 @@ function createTailnetHostView(options) {
       if (event && event.isMainFrame === false) return;
       const code = event && typeof event.errorCode === 'number' ? event.errorCode : 0;
       if (code === -3) return;
-      lastError = { code: code, reason: event && event.errorDescription ? String(event.errorDescription) : '' };
       ctx.phase = 'error';
-      setPhase(ctx, 'error', lastError);
+      setPhase(ctx, 'error', { code: code, reason: event && event.errorDescription ? String(event.errorDescription) : '' });
     };
     const onCrash = function () {
       if (ctx.closed || current !== ctx) return;
