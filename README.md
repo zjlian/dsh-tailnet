@@ -256,12 +256,12 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 ## 限制与未验证项
 
 - **ZeroTier Central 自动发现未真机验证**：验证环境没有 Central token；成员解析、过滤、在线判定、错误路径由 fixture 单测覆盖，未对真实 Central API 做在线请求验证。请先用手动主机方式。
-- **真实跨机 ZeroTier 未验证**：本机完成了 ZeroTier 本地状态读取与（见验证状态）ZeroTier 地址上的 DSH Web 验证；也验证了真实 DSH 登录页能被探测函数识别，但没有第二台物理机/第二台 ZeroTier 成员参与端到端验证，因此“公司电脑自动探测到家里这台电脑并打开”的完整跨机流程未实测。
+- **真实跨机 ZeroTier 已在两台物理机上实测**：自动探测、自动启动 DSH Web、防火墙提示/UAC、双向免配对打开均已跑通（详见验证状态）；真实 ZeroTier Central 账号仍未验证。
 - **真实 Tailscale 账号/Tailnet 未验证**：验证环境没有 Tailscale CLI；自动发现、离线判定、Serve 状态解析由 fixture 单测覆盖，缺失 Tailscale 的真实降级路径已运行。
 - **真实远端 DSH 经 Tailscale Serve + 有效 TLS 证书**未验证；整屏 WebView 流程的端到端验证使用本机隔离 DSH Web 作为远端目标（见验证状态），验证的是 WebView/登录/隔离/防嵌套链路，不是 Tailscale 证书链与 MagicDNS。
 - **普通浏览器 / Web 回退**仅是真 Desktop 整屏不可用时的降级；Web 回退没有外层单按钮约束，浏览器标签栏/地址栏仍在。真实放行的新标签页里 `window.name` 跨登录防嵌套未做端到端验证。
-- **仅 DSH Desktop 提供整屏内嵌**；不包含 Tailscale/ZeroTier SSO 自动登录；每台远端首次需要走 DSH Web 登录。
-- **不自动安装/登录 Tailscale 或 ZeroTier，不自动启动远端 DSH Web，不自动配置 Serve、ZeroTier 网络、防火墙或 Funnel**；这些都需要按上面步骤完成（ZeroTier 网段探测是自动的，但前提是远端 DSH Web 已在 `3080` 端口运行）。
+- **仅 DSH Desktop 提供整屏内嵌**；Tailscale 不包含自动登录；ZeroTier 0.6.0 起可经本机一次明确授权后免配对自动登录（见上）。
+- **不自动安装/登录 Tailscale 或 ZeroTier，不自动配置 Tailscale Serve 或 Funnel**；ZeroTier 下 0.5.0 起会自动启动本机 DSH Web，0.6.0 起可一次授权免配对，防火墙通过提示/UAC 自动引导；Tailscale 仍按上文手动步骤。
 - **不聚合远端会话、消息或工作区到本机列表**：整屏只显示远端自己的 DSH WebUI；一次只显示一个远端视图。
 - **Tailscale 自动发现只覆盖同账号下自己的、未打 tag、未共享、未过期设备**；其他情况请用**手动主机**。
 - **ZeroTier 网段探测**只覆盖本机 ZeroTier 适配器所在子网（最大 /24，最多 254 个地址）且正在 `3080` 运行 HTTP DSH Web 的主机；Central 自动发现只覆盖本机已加入网络（最多 5 个）且返回的 authorized、有 IPv4 的成员。其他端口、HTTPS、不同子网、IPv6-only、未授权或非 Central 管理的成员请用手动主机。
@@ -270,6 +270,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - **依赖 Desktop 内部 WebView 桥与 DSH 0.3.0-rc.4 的侧栏 DOM/Electron 版本**：升级 DSH、替换侧栏或 WebView 策略后可能失效；升级后请回归。
 - 手动主机的 WebView 登录分区以主机列表位置/ID 为键；删除或重排手动主机后可能需要重新登录（Cookie 仍按远端 origin 隔离，不会发给其他来源）。
 - **已知 UX 后续项**：设置面板在未保存草稿时按 X/遮罩/Esc 仍会直接关闭、不弹确认；整屏远端加载失败卡不提供重试按钮（为遵守“外层只有一个返回本机”，重试需重新打开或返回后再点）；侧栏 rail 收起时分组隐藏、仅保留底部设置入口。
+- **远程文件侧栏受远端 DSH 自身权限影响**：文件列表/读取由远端 DSH Web 的 `workspaceFiles`/exec-host 执行，插件不转发或拦截文件。0.6.1 排查中，家里自动启动的 DSH Web 可正常列出普通工作区和用户桌面；公司那台对某个项目子目录 `inc` 返回 `读取失败：cannot resolve ...: permission denied`（原始 OS EACCES/EPERM，不是插件拦截）。该类错误通常来自该子目录的 ACL/目录联接目标对运行 DSH 的账号不可读，需结合那台机器的本地 DSH 与目录权限排查。
 
 ## 验证状态
 
@@ -288,11 +289,13 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - **Windows 防火墙引导真实点击（0.4.1 → 0.5.0）**：用户已在真实家里 Desktop 点击提示窗「确定」并在 Windows UAC 点「是」；`%TEMP%\dsh-tailnet-firewall.log` 记录 `user clicked OK; requesting UAC` → `elevated: rule added remote=<home ZeroTier /24>` → `elevation succeeded`，非管理员只读查询确认规则 Enabled/Inbound/Allow、LocalPort 3080/TCP、RemoteAddress 为该 ZeroTier `/24`。随后公司电脑的 dsh-tailnet 0.4.1 侧栏自动出现了家里这台（公司→家里的端到端发现首次实测成功）。
 - **自动成为可访问主机（0.5.0）**：真实家里 Desktop 停掉手动 DSH Web 后重载插件到 0.5.0，约 6 秒后 `%TEMP%\dsh-tailnet-autoserve.log` 记录 `starting DSH Web on <home ZeroTier IP>:3080` → `DSH Web is ready`；监听进程由插件自动启动、绑定家里 ZeroTier 地址 `3080`，登录页探测返回 401（DSH 登录保护正常）。已有防火墙规则时不会再弹提示；未在真实公司电脑上验证 0.5.0 的自动启动（需要公司端更新一次插件并重启/重载），因此“家里扫描到公司”仍待公司端更新后确认。
 - **免配对自动登录（0.6.0）**：单测覆盖 token 解析、授权提示脚本（明确 owner 风险、UAC、3081 规则）、token 端点（无授权 403、回环/ZeroTier 子网、只返回裸 token）与扫描升级 remoteUrl。真实家里已弹出「允许同一 ZeroTier 网络自动登录本机 DSH」提示；用户点允许 → UAC 是 → 日志记录 `auto-login rule added remote=<home ZeroTier /24>` / `auto-login consent granted`，`3081` 监听成功，`fetchAutoLoginToken` 返回 43 字符 token（未公开），`/login-token` 200。公司电脑 `3080` 已可达（0.5.0 自动 Web 生效），`3081` 尚不可达（仍是 0.5.0/未授权）；待公司更新到 0.6.0 并在公司点允许后，双向免登录才能实测。
+- **双向免登录 + 标题栏拖拽（0.6.1）**：公司已更新到 0.6.0 并允许自动登录；家里打开公司 DSH 时直接进入（不再出现配对/登录页），公司侧栏也能看到家里，双向实测成功。0.6.1 将远程视图顶部栏由 `no-drag` 改为 `-webkit-app-region: drag`（返回按钮保留 `no-drag`），已重建 `client.js` 并在家里 Desktop 重载到 0.6.1（`/info` 0.6.1）；真实鼠标拖动未由自动化执行，需用户拖拽确认。
+- **远程侧栏文件读取（排查结果）**：用全新临时 Edge profile 连接家里自动启动的 DSH Web，可正常列出普通工作区与用户桌面；连接公司自动启动的 DSH Web 复现 `读取失败：cannot resolve "<company-user>\\ws\\ebc\\repo\\inc": permission denied`。错误来自远端 DSH `dsh-exec-host` 的 `FS_PERMISSION_DENIED`（OS EACCES/EPERM），不是插件转发；需对比公司本机 DSH 对同一 `inc` 的读取及该目录 ACL/junction。
 - **真实 Tailscale**：验证环境未安装 Tailscale CLI；Tailscale 相关路径只由 fixture 单测覆盖，缺失 Tailscale 的真实降级路径已实际运行。未验证真实账号自动发现/Serve/TLS。
 
 ### 未验证 / 限制
 
-- 真实 ZeroTier Central 账号、真实两台物理机之间的 ZeroTier 跨机访问，以及“公司电脑扫描到家里 DSH Web → 登录 → 整屏打开”的完整跨机流程（见上）。
+- 真实 ZeroTier Central 账号；两台物理机的 ZeroTier 跨机发现、自动启动、防火墙/UAC、双向免配对打开已实测（见上），但个别项目子目录的远程文件读取仍受远端 DSH/OS 权限影响。
 - 真实 Tailscale 账号/Tailnet、Tailscale Serve + 有效 TLS 证书。
 - 普通浏览器新标签页回退中 `window.name` 跨登录防嵌套的真实端到端（自动化环境会拦截弹窗，只实测了拦截 toast）。
 - macOS/Linux 的路径探测、字体/DPI/深色主题全矩阵视觉回归。
