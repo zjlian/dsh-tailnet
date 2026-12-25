@@ -16,6 +16,7 @@ import { createTailnetService } from './lib/host/service.js'
 import { registerRoutes } from './lib/host/routes.js'
 import { version, dshVersion, instanceId, buildInfo } from './lib/host/info.js'
 import { inspectAll } from './lib/host/inspect.js'
+import { promptFirewallAccess } from './lib/host/firewall.js'
 
 export const name = 'dsh-tailnet'
 
@@ -32,9 +33,12 @@ export { Config, version, dshVersion, instanceId, buildInfo }
  *   zerotierScan/scanProbe/scanTimeoutMs/scanCache/scanCacheTtlMs/
  *   getEditor/entry/version/dshVersion/instanceId.
  */
-export function apply(ctx, config = {}, overrides = {}) {
+export function apply(ctx, config = {}, overrides) {
   const normalized = normalizeConfig(config)
   const seams = overrides !== null && typeof overrides === 'object' ? overrides : {}
+  // `undefined` only in the real Cordis entry (tests pass seam objects). Used
+  // to limit the one-time Windows firewall prompt to production.
+  const productionEntry = overrides === undefined
 
   const inspection = typeof seams.inspect === 'function'
     ? seams.inspect
@@ -84,7 +88,7 @@ export function apply(ctx, config = {}, overrides = {}) {
     }
   }
 
-  return registerRoutes(ctx, {
+  const disposeRoutes = registerRoutes(ctx, {
     service,
     version: seams.version ?? version,
     dshVersion: seams.dshVersion ?? dshVersion,
@@ -93,4 +97,22 @@ export function apply(ctx, config = {}, overrides = {}) {
     getEntry,
     onSaved: () => service.invalidate(),
   })
+
+  // One-time, best-effort Windows onboarding: if this machine serves DSH Web
+  // on port 3080 over a ZeroTier address and the inbound rule is missing, show
+  // a native explanation prompt; OK opens the normal Windows UAC and the
+  // elevated child adds the narrowly scoped firewall rule. Never runs in tests
+  // (`overrides` is an object there) and never blocks plugin activation.
+  if (productionEntry && process.platform === 'win32' && process.env.DSH_TAILNET_FIREWALL_PROMPT !== '0') {
+    try {
+      const timer = setTimeout(() => {
+        promptFirewallAccess({ env: process.env }).catch(() => {})
+      }, 1500)
+      if (timer && typeof timer.unref === 'function') timer.unref()
+    } catch {
+      // onboarding must not break activation
+    }
+  }
+
+  return disposeRoutes
 }
