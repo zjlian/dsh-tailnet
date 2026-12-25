@@ -16,7 +16,7 @@ import { createTailnetService } from './lib/host/service.js'
 import { registerRoutes } from './lib/host/routes.js'
 import { version, dshVersion, instanceId, buildInfo } from './lib/host/info.js'
 import { inspectAll } from './lib/host/inspect.js'
-import { promptFirewallAccess } from './lib/host/firewall.js'
+import { ensureZeroTierWeb } from './lib/host/autoserve.js'
 
 export const name = 'dsh-tailnet'
 
@@ -98,15 +98,16 @@ export function apply(ctx, config = {}, overrides) {
     onSaved: () => service.invalidate(),
   })
 
-  // One-time, best-effort Windows onboarding: if this machine serves DSH Web
-  // on port 3080 over a ZeroTier address and the inbound rule is missing, show
-  // a native explanation prompt; OK opens the normal Windows UAC and the
-  // elevated child adds the narrowly scoped firewall rule. Never runs in tests
-  // (`overrides` is an object there) and never blocks plugin activation.
-  if (productionEntry && process.platform === 'win32' && process.env.DSH_TAILNET_FIREWALL_PROMPT !== '0') {
+  // Zero-config ZeroTier exposure (production, Windows): if this machine is on
+  // a ZeroTier network and nothing serves DSH Web on its ZeroTier address:3080
+  // yet, start the bundled DSH Web profile with the user's real DSH_HOME; when
+  // it answers, the firewall onboarding prompts/UAC only if the inbound rule
+  // is missing. Existing listeners are reused; never runs in tests (`overrides`
+  // is an object there); never blocks plugin activation.
+  if (productionEntry && process.platform === 'win32') {
     try {
       const timer = setTimeout(() => {
-        promptFirewallAccess({ env: process.env }).catch(() => {})
+        ensureZeroTierWeb({ env: process.env }).catch(() => {})
       }, 1500)
       if (timer && typeof timer.unref === 'function') timer.unref()
     } catch {

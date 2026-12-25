@@ -4,7 +4,7 @@
 
 `dsh-tailnet` 是一个 DSH 插件（Host + Client，两半合成一个本地 bundle）。它在原生「工作区」上方加入同风格的 **「我的 DSH」** 分组：本机、Tailscale 同账号设备、ZeroTier 同网络成员（可选），以及手动主机。点击在线远端，会在内容区用 Electron WebView 整屏打开那台机器自己的 DSH WebUI，外层只保留 **「返回本机」**。
 
-> 当前版本：`0.4.1`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则，不需要用户开管理员终端或手敲命令（0.4.1 修正了自动弹窗的进程启动选项）。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
+> 当前版本：`0.5.0`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则（0.4.1 修正了自动弹窗的进程启动选项）。**0.5.0 起本机自动成为可访问主机**：Windows 上插件激活后，如果已加入 ZeroTier 网络、本机 ZeroTier 地址的 `3080` 还没有 DSH Web 在监听，插件会自动用随 Desktop 附带的 DSH CLI 启动 `web` profile（真实 `DSH_HOME`、绑定 ZeroTier 地址、端口 `3080`），就绪后自动走上面的防火墙提示/UAC；已有监听则复用，不会重复启动。这样双方装好插件后会自动互相出现在侧栏，不需要用户再开终端、填地址或记命令。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
 
 ![我的 DSH 侧栏分组](docs/screenshots/sidebar-group.png)
 
@@ -107,6 +107,22 @@ dsh --profile web --no-open --host <zerotier-ip> --port 3080 --public-url http:/
 - ZeroTier 没有 Tailscale Serve 那样的 HTTPS 终止。上面的地址是 `http://`，流量在 ZeroTier 自己的加密隧道内；如果所在网络不可信或需要 HTTPS，请自备反向代理/证书，并在手动主机中填写 `https://` 地址。
 
 ### 本机（要打开远端的那台机器）
+
+#### 自动成为可访问主机（0.5.0，Windows 默认开启）
+
+不需要用户手动启动 DSH Web。插件在 Windows Desktop 中激活约 1.5 秒后：
+
+1. 检查本机是否在 ZeroTier 网络里、是否已有 ZeroTier IPv4；
+2. 探测本机 ZeroTier 地址的 `3080` 是否已经能打开 DSH 登录页；已有（手动启动或上次启动仍在运行）就直接复用；
+3. 没有则用**随 DSH Desktop 附带的 DSH CLI** 启动 `--profile web --no-open --host <本机 ZeroTier 地址> --port 3080`，使用用户真实的 `DSH_HOME`（默认 `~/.dsh`）；
+4. 等它真正响应 DSH 登录页后，自动执行上面的防火墙引导（规则已存在则不弹任何东西，缺规则才弹说明窗 → UAC → 自动添加仅 ZeroTier 网段的规则）。
+
+这样两台（或多台）装好插件并加入同一 ZeroTier 网络的 Windows 电脑会自动互相发现，无需再让用户“在一台机器上开 Web、在另一台填地址”。不会绑定 `0.0.0.0`、不会对公网/局域网开放；DSH 自身的登录页仍然保留，**不会把登录 token 或登录链接发给其他机器**。
+
+- 关闭自动启动：`DSH_TAILNET_AUTOSERVE=0`（已有监听时仍会补做防火墙引导）。
+- 诊断日志：`%TEMP%\dsh-tailnet-autoserve.log`（启动/复用/失败原因，不含 token）。
+- 自动启动的 DSH Web 输出（含首次登录链接，敏感、仅本机）：`%TEMP%\dsh-tailnet-web.log`。首次从另一台电脑打开它时，如出现 DSH 登录页，可用该机器上的登录链接/配对完成一次登录；之后会话会保留。
+- 只使用随 Desktop 附带的 CLI（`<resources>/runtime/cli/bin/dsh.cmd`），不会退回 PATH 上可能过旧的 `dsh`；找不到 CLI 时会跳过并写诊断日志。
 
 #### 先放行 Windows 防火墙（0.4.0 自动引导）
 
@@ -250,7 +266,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 
 ### 已实测
 
-- **Host 单测**：`node --test test/host/*.test.mjs` — **113 / 113 通过**。覆盖 Tailscale 解析/过滤/CLI 错误/Serve/缓存/配置/路由，以及 ZeroTier 本地网络读取、接口映射、Central 成员解析（fixture）、自机/离线/未授权过滤、去重、40 台上限、401/403/超时/坏 JSON、token 不泄露、双 provider 合并与通知抑制；0.3.0 网段候选枚举（仅 ZeroTier 适配器、跳过本机、/24 与 /30 掩码）、真实探测识别逻辑（仅 DSH 登录页，401/非 HTML/错误/超时不命中）、发现后主机结构、关闭开关以及 2 分钟缓存/TTL 过期重扫；0.4.0 的 ZeroTier 网段 CIDR 计算（/24–/30、更宽回退 /24）、提示脚本结构（BOM、固定规则名/端口、OK/Cancel、UAC 提权、只允许 ZeroTier 网段）与非 Windows/ZeroTier 未运行时的空操作。
+- **Host 单测**：`node --test test/host/*.test.mjs` — **116 / 116 通过**。覆盖 Tailscale 解析/过滤/CLI 错误/Serve/缓存/配置/路由，以及 ZeroTier 本地网络读取、接口映射、Central 成员解析（fixture）、自机/离线/未授权过滤、去重、40 台上限、401/403/超时/坏 JSON、token 不泄露、双 provider 合并与通知抑制；0.3.0 网段候选枚举（仅 ZeroTier 适配器、跳过本机、/24 与 /30 掩码）、真实探测识别逻辑（仅 DSH 登录页，401/非 HTML/错误/超时不命中）、发现后主机结构、关闭开关以及 2 分钟缓存/TTL 过期重扫；0.4.0 的 ZeroTier 网段 CIDR 计算（/24–/30、更宽回退 /24）、提示脚本结构（BOM、固定规则名/端口、OK/Cancel、UAC 提权、只允许 ZeroTier 网段）与非 Windows/ZeroTier 未运行时的空操作；0.5.0 的自动启动参数、随 Desktop 附带 CLI 的定位（resources/execPath/环境变量覆盖、不退回 PATH）、复用已有监听、自动启动开关、启动成功后触发防火墙引导。
 - **真实 ZeroTier 本机状态（Windows，ZeroTier One 1.16.2）**：在普通用户（非管理员）下，Host 实际读取到 `C:\ProgramData\ZeroTier\One\networks.d` 中已加入的网络和 `ZeroTier One [<nwid>]` 适配器的本机 IPv4；`zerotier-cli` 因缺少管理员权限失败，但插件不依赖它。未在 macOS/Linux 真机验证。
 - **真实 DSH Web `0.3.0-rc.4`（隔离 `DSH_HOME`、独立端口、安装正式插件）**：用全新临时 Edge profile（独立 `user-data-dir`，不读取/不清空任何已有浏览器 profile，用完即删）在 1440×900 实测：侧栏「我的 DSH」显示本机与「未发现其他设备」提示；底部入口与弹窗标题为「我的 DSH 设置」；概览在无 Tailscale、ZeroTier 已连接时只显示 ZeroTier 卡（网络名 + 本机 ZeroTier IP）和本机卡，不显示 Tailscale 缺失卡、账号或 Serve/Funnel；设置与帮助三 tab 完整、无 raw key；ZeroTier 帮助小节含命令与复制按钮；`?dshHostView=1` 隐藏所有 host UI（`[data-dsh-tailnet]` 数量为 0）。截图见 `docs/screenshots/`（真实 WebUI，主机名/网络名/IP 已替换为示例值）。
 - **真实 DSH Desktop `0.3.0-rc.4`**：0.1.0 的整屏 WebView 流程在真实 Desktop 上跑过完整 E2E：63/63 关键项 + 6/6 可选通过，含登录页 `sessionStorage` 标记、防嵌套、返回/重开、错误路径与清理。0.2.x/0.3.0 没有改动 WebView/确认弹窗代码；通过插件管理器禁用/启用 `dsh-tailnet` 重载后，运行中的 Desktop Host 依次返回过 `0.2.0`、`0.2.1`，0.3.0 发布后同样重载到 `0.3.0`（`/__dsh_tailnet/info`）；0.2.x/0.3.0 未重新跑 Desktop 整屏 E2E。为避免重启正在使用的 Desktop，未在重启后的 Desktop 进程上重跑整屏 E2E（Desktop 与 Web 共用同一份 Client/Host 代码）。
@@ -258,6 +274,8 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - **ZeroTier Central 自动发现**：仅 fixture 单测；无真实 token，未对在线 API 验证。`central` 的 fixture 覆盖 401/403、HTTP 错误、超时、坏 JSON、自机/未授权/IPv4 过滤、online/lastSeen 判定、去重与 40 台上限。
 - **ZeroTier 网段自动探测（0.3.0）**：候选枚举/关闭开关/缓存/TTL/主机结构由新增单测覆盖；`probeDshLogin` 用 fixture 覆盖识别与拒绝路径，并对家里这台电脑真实运行的 DSH Web 登录页做了实际探测，返回 `true`。家里 DSH Web 已用真实 `DSH_HOME` 的 `web` profile 绑定 ZeroTier IP 的 `3080` 端口运行；未在公司电脑上实测扫描到它（见“未验证”）。
 - **Windows 防火墙引导（0.4.x）**：生成的 PowerShell 脚本已在真实 Windows PowerShell 5.1 上解析通过；以当前非管理员身份运行 `-Elevated` 分支会因 `Access is denied` 返回 1（符合预期，不会误报成功）；ZeroTier 网段 CIDR 计算与脚本结构由单测覆盖。0.4.1 的**自动弹出**已在真实家里 Desktop 上实测：插件重载后约 2 秒出现原生窗口「dsh-tailnet · 允许其他电脑访问本机 DSH」，`%TEMP%\dsh-tailnet-firewall.log` 记录 `prompt shown`；只有实际在 ZeroTier 地址 `3080` 监听 DSH Web 时才会弹。**真实点确定 → UAC 点是 → 规则生效 → 公司电脑连上** 需要用户点击 UAC，自动化无法代替用户确认；公开文档不把尚未点击的 UAC 流程写成“已验证成功”。
+- **Windows 防火墙引导真实点击（0.4.1 → 0.5.0）**：用户已在真实家里 Desktop 点击提示窗「确定」并在 Windows UAC 点「是」；`%TEMP%\dsh-tailnet-firewall.log` 记录 `user clicked OK; requesting UAC` → `elevated: rule added remote=10.154.141.0/24` → `elevation succeeded`，非管理员只读查询确认规则 Enabled/Inbound/Allow、LocalPort 3080/TCP、RemoteAddress 为该 ZeroTier `/24`。随后公司电脑的 dsh-tailnet 0.4.1 侧栏自动出现了家里这台（公司→家里的端到端发现首次实测成功）。
+- **自动成为可访问主机（0.5.0）**：真实家里 Desktop 停掉手动 DSH Web 后重载插件到 0.5.0，约 6 秒后 `%TEMP%\dsh-tailnet-autoserve.log` 记录 `starting DSH Web on <home ZeroTier IP>:3080` → `DSH Web is ready`；监听进程由插件自动启动、绑定家里 ZeroTier 地址 `3080`，登录页探测返回 401（DSH 登录保护正常）。已有防火墙规则时不会再弹提示；未在真实公司电脑上验证 0.5.0 的自动启动（需要公司端更新一次插件并重启/重载），因此“家里扫描到公司”仍待公司端更新后确认。
 - **真实 Tailscale**：验证环境未安装 Tailscale CLI；Tailscale 相关路径只由 fixture 单测覆盖，缺失 Tailscale 的真实降级路径已实际运行。未验证真实账号自动发现/Serve/TLS。
 
 ### 未验证 / 限制
@@ -287,7 +305,7 @@ dsh-tailnet/
 - 修改 Client 后重新构建：`node scripts/build-client.mjs`（会重写 `client.js` 并做 `node --check`）。
 - 跑 Host 测试：`node --test test/host/*.test.mjs`（测试不依赖 DSH 运行时或网络；需要 Node 22+）。
 - **Host 路由**：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner，校验后经 `configEditor`）、`GET /__dsh_tailnet/info`（匿名产品信息）。
-- **ZeroTier 环境变量**：`ZEROTIER_CENTRAL_TOKEN`（可选，开启 Central 自动发现）、`ZEROTIER_DATA_DIR`（可选，覆盖标准数据目录）、`ZEROTIER_SCAN=0`（可选，关闭 ZeroTier 网段自动探测）、`DSH_TAILNET_FIREWALL_PROMPT=0`（可选，关闭 Windows 防火墙引导提示）。都不会写入仓库或插件配置。
+- **ZeroTier 环境变量**：`ZEROTIER_CENTRAL_TOKEN`（可选，开启 Central 自动发现）、`ZEROTIER_DATA_DIR`（可选，覆盖标准数据目录）、`ZEROTIER_SCAN=0`（可选，关闭 ZeroTier 网段自动探测）、`DSH_TAILNET_AUTOSERVE=0`（可选，关闭自动启动本机 DSH Web）、`DSH_TAILNET_FIREWALL_PROMPT=0`（可选，关闭 Windows 防火墙引导提示）、`DSH_TAILNET_DSH_CLI`（可选，指定用于自动启动的 DSH CLI 路径，一般不需要）。都不会写入仓库或插件配置。
 - 修改 Client 后需要重新 `scripts/build-client.mjs`；Desktop 端会通过 HMR/刷新读取新 `client.js`（若 HMR 未生效则重启 Desktop）。
 
 ## 卸载 / 更新
