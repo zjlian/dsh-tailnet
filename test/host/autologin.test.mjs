@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -16,6 +17,20 @@ import {
 import { AUTO_LOGIN_PORT, fetchAutoLoginToken, isValidLoginToken } from '../../lib/host/autologin-protocol.js'
 
 const TOKEN = 'A'.repeat(43)
+
+function rawGet(pathname, hostHeader) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1',
+      port: AUTO_LOGIN_PORT,
+      path: pathname,
+      method: 'GET',
+      headers: { host: hostHeader },
+    }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)) })
+    req.on('error', reject)
+    req.end()
+  })
+}
 
 test('autologin: token parsing picks the newest matching host and validates tokens', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-test-'))
@@ -81,6 +96,29 @@ test('autologin: token endpoint requires consent and serves only a bare token on
     assert.equal(await fetchAutoLoginToken('127.0.0.1', { timeoutMs: 1000 }), TOKEN)
     const notFound = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/other`)
     assert.equal(notFound.status, 404)
+  } finally {
+    stopAutoLoginServer()
+    try { if (server) server.close() } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('autologin: token endpoint rejects a foreign Host header (DNS rebinding)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-host-'))
+  const log = path.join(dir, 'web.log')
+  const home = path.join(dir, 'home')
+  fs.mkdirSync(home, { recursive: true })
+  fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
+  let server = null
+  try {
+    server = await startAutoLoginServer({
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {},
+    })
+    assert.ok(server)
+    writeAutoLoginConsent(home)
+    assert.equal(await rawGet('/__dsh_tailnet/login-token', '127.0.0.1:3081'), 200)
+    assert.equal(await rawGet('/__dsh_tailnet/login-token', 'attacker.example:3081'), 403)
+    assert.equal(await rawGet('/__dsh_tailnet/login-token', '127.0.0.1'), 403)
   } finally {
     stopAutoLoginServer()
     try { if (server) server.close() } catch {}
