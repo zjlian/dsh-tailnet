@@ -1903,7 +1903,8 @@ function createTailnetSettings(options) {
 
     const currentDraft = lastSignatureRef.current === cfgSignature ? draft : draftFromConfig(config);
     const draftDiff = buildPatch(currentDraft, baselineRef.current || config);
-    dirtyRef = Object.keys(draftDiff.patch).length > 0 || Object.keys(draftDiff.errors).length > 0;
+    const draftDirty = Object.keys(draftDiff.patch).length > 0 || Object.keys(draftDiff.errors).length > 0;
+    dirtyRef = draftDirty;
 
     React.useEffect(function () {
       aliveRef.current = true;
@@ -2700,9 +2701,7 @@ function createTailnetSettings(options) {
           'data-feedback': feedback.kind,
         }, iconNode(iconName, 13), h('span', null, feedback.message));
       } else {
-        const diff = buildPatch(currentDraft, baselineRef.current || config);
-        const dirty = Object.keys(diff.patch).length > 0 || Object.keys(diff.errors).length > 0;
-        if (dirty) {
+        if (draftDirty) {
           statusNode = h('div', { className: 'tn-saveStatus tn-saveStatus--muted' },
             h('span', { className: 'tn-unsavedDot', 'aria-hidden': 'true' }),
             t('settings.unsaved')
