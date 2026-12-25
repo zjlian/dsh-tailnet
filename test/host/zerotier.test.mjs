@@ -380,7 +380,9 @@ test('local: missing/unreadable data dirs never throw; unreadable networks.d rep
   })
   assert.equal(result.zerotier.installed, true)
   assert.equal(result.zerotier.running, true)
-  assert.equal(result.zerotier.error, 'networks-unreadable')
+  // Adapter fallback gives a complete local network/IP view, so the missing
+  // data-dir diagnostic is suppressed (the company-PC case).
+  assert.equal(result.zerotier.error, null)
   assert.deepEqual(result.zerotier.networks, [
     { id: NET_E, name: '', ips: ['10.70.2.9'], status: 'connected' },
   ])
