@@ -176,6 +176,25 @@ function tailnetHostDisplayName(host, t) {
   return (host && (host.name || host.hostName || host.dnsName)) || t('host.this');
 }
 
+/** Never show credentials (the auto-login token) in the confirmation text. */
+function tailnetRedactUrl(raw) {
+  const text = typeof raw === 'string' ? raw : '';
+  if (!text) return '';
+  try {
+    const parsed = new URL(text);
+    let changed = false;
+    for (const key of new Set(parsed.searchParams.keys())) {
+      if (/token|secret|api[_-]?key|^key$|^auth$/i.test(key)) {
+        parsed.searchParams.set(key, '***');
+        changed = true;
+      }
+    }
+    return changed ? parsed.toString() : text;
+  } catch (_) {
+    return text.replace(/([?&][^=&#]*(?:token|secret|api[_-]?key)[^=&#]*=)[^&#]*/gi, '$1***');
+  }
+}
+
 function showTailnetConfirm(host, t) {
   return new Promise(function (resolve) {
     const previousFocus = document.activeElement;
@@ -198,7 +217,7 @@ function showTailnetConfirm(host, t) {
     const name = tailnetHostDisplayName(host, t);
     $('title').textContent = t('confirm.title');
     $('body').textContent = t('confirm.body', { name: name });
-    $('target').textContent = host && host.remoteUrl ? t('confirm.target', { url: host.remoteUrl }) : '';
+    $('target').textContent = host && host.remoteUrl ? t('confirm.target', { url: tailnetRedactUrl(host.remoteUrl) }) : '';
     $('warning').textContent = t('confirm.warning');
     const cancelBtn = layer.querySelector('[data-dsh-tailnet="confirm-cancel"]');
     const openBtn = layer.querySelector('[data-dsh-tailnet="confirm-open"]');
