@@ -271,6 +271,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - 手动主机的 WebView 登录分区以主机列表位置/ID 为键；删除或重排手动主机后可能需要重新登录（Cookie 仍按远端 origin 隔离，不会发给其他来源）。
 - **已知 UX 后续项**：设置面板在未保存草稿时按 X/遮罩/Esc 仍会直接关闭、不弹确认；整屏远端加载失败卡不提供重试按钮（为遵守“外层只有一个返回本机”，重试需重新打开或返回后再点）；侧栏 rail 收起时分组隐藏、仅保留底部设置入口。
 - **远程文件侧栏受远端 DSH 自身权限影响**：文件列表/读取由远端 DSH Web 的 `workspaceFiles`/exec-host 执行，插件不转发或拦截文件。0.6.1 排查中，家里自动启动的 DSH Web 可正常列出普通工作区和用户桌面；公司那台对某个项目子目录 `inc` 返回 `读取失败：cannot resolve ...: permission denied`（原始 OS EACCES/EPERM，不是插件拦截）。该类错误通常来自该子目录的 ACL/目录联接目标对运行 DSH 的账号不可读，需结合那台机器的本地 DSH 与目录权限排查。
+- **远程视图使用独立的 `web` profile，不继承 Desktop 的插件列表**：0.5.0 自动启动的是 `dsh --profile web`；DSH 的插件按 profile 隔离，Desktop 安装的第三方插件（如 `dsh-tailnet`、`dsh-better-ptc`）只存在于 `profiles/desktop`，因此远端 DSH 的「插件」页只显示 `web` profile 的内置插件。会话/工作区/模型设置数据仍在同一 `DSH_HOME` 中共享；远程窗口顶栏和「我的 DSH」分组由**本机**插件提供，不依赖远端 Web profile 安装本插件。要让远端插件页也显示某个插件，需要把它安装到远端机器的 `web` profile 并重启自动 Web；桌面专属插件（原生电脑操作、桌面宿主等）在 Web 下本来不可用，插件不会自动把 Desktop 插件复制到 `web` profile。
 
 ## 验证状态
 
