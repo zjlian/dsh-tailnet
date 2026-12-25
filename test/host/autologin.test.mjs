@@ -9,6 +9,7 @@ import {
   AUTO_LOGIN_RULE_NAME,
   buildAutoLoginPromptScript,
   isAllowedAutoLoginPeer,
+  parseAutoLoginAllowlist,
   readLatestLoginToken,
   startAutoLoginServer,
   stopAutoLoginServer,
@@ -128,4 +129,17 @@ test('autologin: token endpoint rejects a foreign Host header (DNS rebinding)', 
     try { if (server) server.close() } catch {}
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('autologin: optional DSH_TAILNET_AUTO_LOGIN_ALLOW narrows allowed peers', () => {
+  assert.equal(parseAutoLoginAllowlist(''), null)
+  assert.equal(parseAutoLoginAllowlist('   '), null)
+  const rules = parseAutoLoginAllowlist('10.70.1.22, 10.70.2.0/24, bogus, 10.70.3.0/33')
+  assert.equal(rules.length, 2)
+  assert.equal(isAllowedAutoLoginPeer('10.70.1.22', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('10.70.1.23', ['10.70.1.0/24'], rules), false)
+  assert.equal(isAllowedAutoLoginPeer('10.70.2.55', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('::ffff:10.70.2.55', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('127.0.0.1', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('10.70.9.9', ['10.70.9.0/24'], parseAutoLoginAllowlist('bogus')), false)
 })
