@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
       'hostview.loginHint': 'If the remote asks you to sign in, do it inside this view. The sign-in is reused for this host’s partition.',
       'hostview.failedTitle': 'Could not load the remote DSH',
       'hostview.failedHint': 'Make sure the remote runs dsh --profile web behind Tailscale Serve or over a ZeroTier address, and that this device can reach it.',
+      'hostview.retry': 'Retry',
       'hostview.errorCode': 'Error {code}',
       'hostview.status.connecting': 'Connecting',
       'hostview.status.loading': 'Loading',
@@ -99,6 +100,7 @@ window.__ModuleLoader__.load({
       'hostview.loginHint': '如果远端要求登录，请在这个视图里完成；之后会在此主机分区内复用登录状态。',
       'hostview.failedTitle': '无法加载远端 DSH',
       'hostview.failedHint': '请确认远端已运行 dsh --profile web，并通过 Tailscale Serve 或 ZeroTier 地址暴露，且当前设备可以访问它。',
+      'hostview.retry': '重试',
       'hostview.errorCode': '错误码 {code}',
       'hostview.status.connecting': '连接中',
       'hostview.status.loading': '加载中',
@@ -3567,6 +3569,17 @@ window.__ModuleLoader__.load({
     .dsh-tailnet-stateText { margin: 0 0 8px; color: var(--dsw-alias-label-secondary, #61666b); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
     .dsh-tailnet-stateHint { margin: 0; color: var(--dsw-alias-label-tertiary, #81858c); font-size: 12px; line-height: 18px; }
     .dsh-tailnet-stateCode { margin: 10px 0 0; color: var(--dsw-alias-label-tertiary, #81858c); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+    .dsh-tailnet-retry {
+      display: none; align-items: center; justify-content: center;
+      margin-top: 14px; height: 32px; padding: 0 14px;
+      border: none; border-radius: var(--dsw-radius-md, 12px);
+      background: var(--dsw-alias-label-primary, #0f1115); color: var(--dsw-alias-bg-base, #fff);
+      font-family: inherit; font-size: 13px; line-height: 20px; cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    .dsh-tailnet-hostview[data-phase="error"] .dsh-tailnet-retry { display: inline-flex; }
+    @media (hover: hover) { .dsh-tailnet-retry:hover { opacity: .88; } }
+    .dsh-tailnet-retry:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #2d6fa8); outline-offset: 1px; }
     @keyframes dsh-tailnet-spin { to { transform: rotate(360deg); } }
     @keyframes dsh-tailnet-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
@@ -3780,6 +3793,7 @@ window.__ModuleLoader__.load({
           '      <p class="dsh-tailnet-stateText" data-part="stateText"></p>',
           '      <p class="dsh-tailnet-stateHint" data-part="stateHint"></p>',
           '      <p class="dsh-tailnet-stateCode" data-part="stateCode"></p>',
+          '      <button type="button" class="dsh-tailnet-retry" data-part="retry" data-dsh-tailnet="retry"></button>',
           '    </div>',
           '  </div>',
           '</div>',
@@ -3793,6 +3807,7 @@ window.__ModuleLoader__.load({
         q('backLabel').parentElement.setAttribute('title', t('hostview.back'));
         layer.querySelector('.dsh-tailnet-backIcon').innerHTML = tailnetIcon('arrowLeft', 16);
         q('stateIcon').innerHTML = tailnetIcon('alert', 28);
+        q('retry').textContent = t('hostview.retry');
         return layer;
       }
 
@@ -3913,7 +3928,37 @@ window.__ModuleLoader__.load({
           } catch (_) {}
         };
         let loadRequested = false;
-        let lastError = null;
+        let loadAttempt = 0;
+        const loadRemote = function () {
+          if (ctx.closed || current !== ctx) return;
+          ctx.remoteNavStarted = true;
+          const attempt = ++loadAttempt;
+          try {
+            const result = webview.loadURL(remoteUrl);
+            if (result && typeof result.catch === 'function') {
+              result.catch(function (error) {
+                if (ctx.closed || current !== ctx || attempt !== loadAttempt) return;
+                const message = error && error.message ? error.message : String(error);
+                if (/ERR_ABORTED|-3\b/i.test(message)) return;
+                ctx.phase = 'error';
+                setPhase(ctx, 'error', { code: 0, reason: message });
+              });
+            }
+          } catch (error) {
+            if (attempt !== loadAttempt) return;
+            ctx.phase = 'error';
+            setPhase(ctx, 'error', { code: 0, reason: error && error.message ? error.message : String(error) });
+          }
+        };
+        const retryBtn = layer.querySelector('[data-dsh-tailnet="retry"]');
+        const onRetry = function () {
+          if (ctx.closed || current !== ctx || ctx.phase !== 'error') return;
+          ctx.phase = 'loading';
+          setPhase(ctx, 'loading');
+          loadRemote();
+        };
+        retryBtn.addEventListener('click', onRetry);
+        ctx.listeners.push(function () { retryBtn.removeEventListener('click', onRetry); });
         const onDomReady = function () {
           if (ctx.closed || current !== ctx) return;
           if (loadRequested) {
@@ -3931,23 +3976,7 @@ window.__ModuleLoader__.load({
           // the guest closed by main. 150 ms is the margin verified by the bridge spike.
           ctx.loadTimer = window.setTimeout(function () {
             ctx.loadTimer = 0;
-            if (ctx.closed || current !== ctx) return;
-            ctx.remoteNavStarted = true;
-            try {
-              const result = webview.loadURL(remoteUrl);
-              if (result && typeof result.catch === 'function') {
-                result.catch(function (error) {
-                  if (ctx.closed || current !== ctx) return;
-                  const message = error && error.message ? error.message : String(error);
-                  if (/ERR_ABORTED|-3\b/i.test(message)) return;
-                  ctx.phase = 'error';
-                  setPhase(ctx, 'error', { code: 0, reason: message });
-                });
-              }
-            } catch (error) {
-              ctx.phase = 'error';
-              setPhase(ctx, 'error', { code: 0, reason: error && error.message ? error.message : String(error) });
-            }
+            loadRemote();
           }, 150);
         };
         const onFinish = function () {
@@ -3960,9 +3989,8 @@ window.__ModuleLoader__.load({
           if (event && event.isMainFrame === false) return;
           const code = event && typeof event.errorCode === 'number' ? event.errorCode : 0;
           if (code === -3) return;
-          lastError = { code: code, reason: event && event.errorDescription ? String(event.errorDescription) : '' };
           ctx.phase = 'error';
-          setPhase(ctx, 'error', lastError);
+          setPhase(ctx, 'error', { code: code, reason: event && event.errorDescription ? String(event.errorDescription) : '' });
         };
         const onCrash = function () {
           if (ctx.closed || current !== ctx) return;
