@@ -24,7 +24,9 @@ for (const file of fragments) {
     console.error(`missing client fragment: ${file}`)
     process.exit(1)
   }
-  const text = fs.readFileSync(full, 'utf8')
+  // Normalize CRLF/CR so a Windows checkout builds byte-identical LF output
+  // (raw \r on blank lines otherwise turns into trailing whitespace in client.js).
+  const text = fs.readFileSync(full, 'utf8').replace(/\r\n?/g, '\n')
   if (/^\s*(?:import|export)\s/m.test(text)) {
     console.error(`client fragment must not contain import/export: ${file}`)
     process.exit(1)
