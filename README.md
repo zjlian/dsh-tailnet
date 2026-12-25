@@ -48,7 +48,13 @@
 
 ## 安装与启用
 
-从 GitHub 获取源码后，用 DSH CLI 把该目录加入 `desktop` profile（首次使用会初始化 profile）：
+用 DSH CLI 直接把 GitHub 仓库加入 `desktop` profile（首次使用会初始化 profile）：
+
+```sh
+dsh plugin --profile desktop add github:zjlian/dsh-tailnet
+```
+
+或者先克隆再安装本地目录（适合想自己改代码/离线安装）：
 
 ```sh
 git clone https://github.com/zjlian/dsh-tailnet.git
@@ -59,6 +65,7 @@ dsh plugin --profile desktop add .
 也可以把克隆下来的目录作为本地 bundle 从 DSH Desktop 的插件管理界面安装。安装后刷新/重载或重启 DSH Desktop，侧栏「工作区」上方应出现「我的 DSH」。
 
 - 安装不需要构建：仓库里已经包含构建好的 `client.js`。只有修改 `src/client/` 后才需要运行 `node scripts/build-client.mjs`。
+- 安装方式已在隔离的 DSH Web `0.3.0-rc.4` profile 上实测：`add github:zjlian/dsh-tailnet`（pnpm 从 GitHub 拉取）与克隆后 `add .` 都能安装 `0.2.0` 并启动 Host；`desktop` profile 使用同一 DSH CLI。
 - 更新：`git pull` 后重载/重启；如果 DSH 没有读到新文件，重新执行一次 `dsh plugin --profile desktop add .`。
 - 本插件是 **DSH 0.3.0-rc.4** 的本地 bundle，使用到 Desktop 的内部 WebView 桥（`window.dshDesktop.browser`）和当前侧栏 DOM 结构。DSH 升级后请先回归；不要跨大版本假定兼容。
 
