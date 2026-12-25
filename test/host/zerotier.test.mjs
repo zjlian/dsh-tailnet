@@ -1093,6 +1093,44 @@ test('zt scan: adapter-subnet probe adds DSH Web hosts without a Central token',
   assert.deepEqual(result.notices, [])
 })
 
+test('zt scan: auto-login token lookup upgrades only consenting hosts', async () => {
+  const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
+  const interfaces = {
+    [`ZeroTier One [${NET_A}]`]: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+  }
+  const token = 'A'.repeat(43)
+  const handshakeRequests = []
+  const result = await inspectZeroTier({
+    zerotierDataDir: missing,
+    interfaces,
+    env: {},
+    platform: 'win32',
+    now: NOW,
+    zerotierScan: true,
+    scanAutoLogin: true,
+    scanCache: new Map(),
+    scanProbe: async (ip) => ip === '10.70.1.9' || ip === '10.70.1.10',
+    fetchImpl: async (url) => {
+      handshakeRequests.push(String(url))
+      if (String(url).includes(':3081/')) {
+        if (String(url).startsWith('http://10.70.1.9:3081/')) {
+          return { ok: true, status: 200, json: async () => ({ v: 1, token }) }
+        }
+        return { ok: false, status: 403, json: async () => ({ error: 'consent-required' }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    },
+  })
+  assert.equal(handshakeRequests.length, 2)
+  const hosts = new Map(result.hosts.map((host) => [host.ip, host]))
+  assert.equal(hosts.get('10.70.1.9').remoteUrl, `http://10.70.1.9:3080/?token=${token}`)
+  assert.equal(hosts.get('10.70.1.9').autoLogin, true)
+  assert.equal(hosts.get('10.70.1.10').remoteUrl, 'http://10.70.1.10:3080/?dshHostView=1')
+  assert.equal('autoLogin' in hosts.get('10.70.1.10'), false)
+  assert.equal(JSON.stringify(result).includes(token), true)
+  assert.equal(JSON.stringify(result.notices).includes(token), false)
+})
+
 test('zt scan: disabled by default, ZEROTIER_SCAN=0, or autoDiscover=false', async () => {
   const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
   const interfaces = {

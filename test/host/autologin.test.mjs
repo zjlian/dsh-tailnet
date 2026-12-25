@@ -1,0 +1,89 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+import {
+  AUTO_LOGIN_RULE_NAME,
+  buildAutoLoginPromptScript,
+  isAllowedAutoLoginPeer,
+  readLatestLoginToken,
+  startAutoLoginServer,
+  stopAutoLoginServer,
+  writeAutoLoginConsent,
+} from '../../lib/host/autologin.js'
+import { AUTO_LOGIN_PORT, fetchAutoLoginToken, isValidLoginToken } from '../../lib/host/autologin-protocol.js'
+
+const TOKEN = 'A'.repeat(43)
+
+test('autologin: token parsing picks the newest matching host and validates tokens', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-test-'))
+  try {
+    const log = path.join(dir, 'web.log')
+    fs.writeFileSync(log, [
+      'dsh web: http://10.70.1.9:3080/?token=' + 'B'.repeat(43),
+      'dsh web: http://10.70.1.10:3080/?token=' + 'C'.repeat(43),
+      'dsh web: http://10.70.1.9:3080/?token=' + TOKEN,
+      '',
+    ].join('\n'))
+    assert.equal(readLatestLoginToken({ ip: '10.70.1.9', logPath: log }), TOKEN)
+    assert.equal(readLatestLoginToken({ ip: '10.70.1.99', logPath: log }), '')
+    assert.equal(readLatestLoginToken({ logPath: path.join(dir, 'missing.log') }), '')
+    assert.equal(isValidLoginToken(TOKEN), true)
+    assert.equal(isValidLoginToken('short'), false)
+    assert.equal(isValidLoginToken('bad token with spaces'), false)
+    assert.equal(isAllowedAutoLoginPeer('127.0.0.1', ['10.70.1.0/24']), true)
+    assert.equal(isAllowedAutoLoginPeer('::ffff:10.70.1.22', ['10.70.1.0/24']), true)
+    assert.equal(isAllowedAutoLoginPeer('10.70.2.22', ['10.70.1.0/24']), false)
+    assert.equal(isAllowedAutoLoginPeer('192.168.1.2', []), false)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('autologin: native prompt script is fixed, explicit about owner access, and elevates for port 3081', () => {
+  const script = buildAutoLoginPromptScript()
+  assert.equal(script.charCodeAt(0), 0xFEFF)
+  for (const text of [
+    AUTO_LOGIN_RULE_NAME,
+    `$port = ${AUTO_LOGIN_PORT}`,
+    '自动登录本机 DSH',
+    'owner 权限',
+    'MessageBoxButtons]::OKCancel',
+    '-Verb RunAs',
+    'New-NetFirewallRule',
+    '-LocalPort $port',
+    'DSH_TAILNET_CONSENT_FILE',
+    'Set-Content -LiteralPath $consent',
+    '{"version":1,"enabled":true}',
+  ]) assert.equal(script.includes(text), true, text)
+  assert.equal(script.includes('-RemoteAddress $remote'), true)
+})
+
+test('autologin: token endpoint requires consent and serves only a bare token on loopback/subnet', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-server-'))
+  const log = path.join(dir, 'web.log')
+  const home = path.join(dir, 'home')
+  fs.mkdirSync(home, { recursive: true })
+  fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
+  let server = null
+  try {
+    server = await startAutoLoginServer({
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {},
+    })
+    assert.ok(server)
+    const denied = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/__dsh_tailnet/login-token`)
+    assert.equal(denied.status, 403)
+    assert.equal(await fetchAutoLoginToken('127.0.0.1', { timeoutMs: 1000 }), null)
+
+    writeAutoLoginConsent(home)
+    assert.equal(await fetchAutoLoginToken('127.0.0.1', { timeoutMs: 1000 }), TOKEN)
+    const notFound = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/other`)
+    assert.equal(notFound.status, 404)
+  } finally {
+    stopAutoLoginServer()
+    try { if (server) server.close() } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

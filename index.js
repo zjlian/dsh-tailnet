@@ -16,7 +16,7 @@ import { createTailnetService } from './lib/host/service.js'
 import { registerRoutes } from './lib/host/routes.js'
 import { version, dshVersion, instanceId, buildInfo } from './lib/host/info.js'
 import { inspectAll } from './lib/host/inspect.js'
-import { ensureZeroTierWeb } from './lib/host/autoserve.js'
+import { disposeAutoServe, ensureZeroTierWeb } from './lib/host/autoserve.js'
 
 export const name = 'dsh-tailnet'
 
@@ -58,6 +58,7 @@ export function apply(ctx, config = {}, overrides) {
       // Discover DSH Web hosts inside the user's own ZeroTier subnet(s) so
       // ZeroTier works without a Central token or a manual-host entry.
       zerotierScan: seams.zerotierScan !== false,
+      scanAutoLogin: seams.scanAutoLogin !== false,
       scanProbe: seams.scanProbe,
       scanTimeoutMs: seams.scanTimeoutMs,
       scanCache: seams.scanCache,
@@ -115,5 +116,8 @@ export function apply(ctx, config = {}, overrides) {
     }
   }
 
-  return disposeRoutes
+  return () => {
+    try { disposeAutoServe() } catch {}
+    disposeRoutes()
+  }
 }
