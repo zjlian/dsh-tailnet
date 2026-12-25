@@ -92,3 +92,44 @@ test('desktopprofile: inherits Web welcome acknowledgement and preserves the mir
   assert.match(fs.readFileSync(targetPatch, 'utf8'), /welcomeNoticeVersion: 2026-10-01\.1/)
   assert.equal(prepareDesktopWebProfile(home).changed, false)
 })
+
+test('desktopprofile: reuses an existing node_modules junction that already points at the desktop profile', (t) => {
+  const { home } = fixture(t)
+  prepareDesktopWebProfile(home)
+  const junction = path.join(home, 'profiles', MIRRORED_PROFILE, 'node_modules')
+  const before = fs.readlinkSync(junction)
+  const original = fs.symlinkSync
+  let calls = 0
+  fs.symlinkSync = function (...args) { calls += 1; return original.apply(this, args) }
+  try {
+    assert.equal(prepareDesktopWebProfile(home).changed, false)
+  } finally {
+    fs.symlinkSync = original
+  }
+  assert.equal(calls, 0)
+  assert.equal(fs.readlinkSync(junction), before)
+  assert.equal(fs.statSync(path.join(junction, 'dsh-better-ptc')).isDirectory(), true)
+})
+test('desktopprofile: rebuilds a matching node_modules symlink that is not a usable directory (file-type symlink)', (t) => {
+  const { home } = fixture(t)
+  prepareDesktopWebProfile(home)
+  const junction = path.join(home, 'profiles', MIRRORED_PROFILE, 'node_modules')
+  const before = fs.readlinkSync(junction)
+  const originalStat = fs.statSync
+  const originalSymlink = fs.symlinkSync
+  let calls = 0
+  fs.statSync = function (p, ...rest) {
+    if (p === junction) { const error = new Error('EACCES: not a directory'); error.code = 'EACCES'; throw error }
+    return originalStat.call(this, p, ...rest)
+  }
+  fs.symlinkSync = function (...args) { calls += 1; return originalSymlink.apply(this, args) }
+  try {
+    prepareDesktopWebProfile(home)
+  } finally {
+    fs.statSync = originalStat
+    fs.symlinkSync = originalSymlink
+  }
+  assert.equal(calls, 1)
+  assert.equal(fs.readlinkSync(junction), before)
+  assert.equal(fs.statSync(path.join(junction, 'dsh-better-ptc')).isDirectory(), true)
+})
