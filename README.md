@@ -42,7 +42,7 @@ Windows 上装好插件并加入网络后基本零配置：
 - **自动发现**：只在 ZeroTier 适配器所在子网（最大 `/24`）探测 `3080` 上的 DSH 登录页，最多 254 个地址，缓存 2 分钟；不碰普通网卡/局域网。
 - **自动启动本机 DSH Web**：若本机 ZeroTier 地址 `3080` 没在监听，用 Desktop 自带 CLI 启动镜像 profile `dsh-tailnet-web`（继承 Desktop 插件，排除 `desktop-host` 和 `dsh-tailnet` 自身）；已有监听则复用（旧的 `--profile web` 监听或非本次激活拥有的遗留镜像监听会被重启接管）。插件退出/更新/重载时，会停掉自己启动的进程。
 - **防火墙引导**：检测到 `3080` 在 ZeroTier 地址监听且缺入站规则时，弹说明窗 → UAC → 只放行 ZeroTier 网段的 TCP 3080。
-- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 DSH Web 启动令牌，且只给 ZeroTier 网段与回环地址；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
+- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 DSH Web 启动令牌，且默认只给 ZeroTier 网段与回环地址（可用 `DSH_TAILNET_AUTO_LOGIN_ALLOW` 覆盖为指定 IPv4/CIDR）；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
 - **手动主机**：设置 → 手动主机，每行 `名称 = URL`，支持任意 http(s) 端口/路径。适合非 3080、HTTPS 或不同子网。
 - **ZeroTier Central（可选）**：启动 DSH Desktop 前设置 `ZEROTIER_CENTRAL_TOKEN`（只读成员即可），重启后自动发现已授权且有 IPv4 的成员（最多 5 个网络）。未真机验证。
 
@@ -91,7 +91,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - 打开远端 = 那台机器的 DSH owner 权限。只打开可信设备，用 Tailscale ACL / ZeroTier 网络规则限制访问。
 - 不要 Funnel；不要把 ZeroTier 的 3080 / 3081 暴露到公网或转发。
 - DSH 自身的登录认证仍然生效；`?dshHostView=1`、`window.name`、`sessionStorage` 只是隐藏 UI 的标记，不是认证。
-- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 只在 `%TEMP%\dsh-tailnet-web.log`、授权后的 3081 响应、owner-only state 中；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，并校验来源在 ZeroTier 子网/回环内（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。
+- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 只在 `%TEMP%\dsh-tailnet-web.log`、授权后的 3081 响应、owner-only state 中；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，默认只接受 ZeroTier 子网与回环来源（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。`DSH_TAILNET_AUTO_LOGIN_ALLOW=10.70.1.22,10.70.2.0/24` 会用该 IPv4/CIDR 列表**替换**默认子网范围（不是取交集；只应填 ZeroTier 内地址；回环 `127.0.0.1`/`::1` 始终允许）；未设置/空串/纯空白沿用默认子网，设置但无合法项则拒绝所有非回环来源。发放记录在 `%TEMP%\dsh-tailnet-autologin.log`，含 ISO 时间与 `token served to <IP>`（不含 token）。
 - `ZEROTIER_CENTRAL_TOKEN` 只从环境变量读取，不写入配置、状态或日志。
 - WebView 安全基线由 DSH Desktop 桥提供：独立分区、无 Node 集成、context isolation、拒绝权限请求/下载、限制主框架导航。插件只注入一个同源 `sessionStorage` 标记。
 - 手动主机可指向任意 http(s) 地址，插件无法验证对方是 DSH；不要粘贴带 token 的链接。
@@ -119,6 +119,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 | `DSH_TAILNET_FIREWALL_PROMPT=0` | 关闭防火墙引导提示 |
 | `DSH_TAILNET_AUTO_LOGIN=0` | 关闭免配对自动登录 |
 | `DSH_TAILNET_AUTO_LOGIN_PROMPT=0` | 关闭自动登录授权提示 |
+| `DSH_TAILNET_AUTO_LOGIN_ALLOW` | 设置后替代默认子网范围，只允许列出的 IPv4/CIDR（逗号分隔）；未设置 = 整个 ZeroTier 网段；回环始终允许 |
 | `DSH_TAILNET_DSH_CLI` | 指定自动启动用的 DSH CLI（一般不用） |
 
 ## 开发
