@@ -4,7 +4,7 @@
 
 `dsh-tailnet` 是一个 DSH 插件（Host + Client，两半合成一个本地 bundle）。它在原生「工作区」上方加入同风格的 **「我的 DSH」** 分组：本机、Tailscale 同账号设备、ZeroTier 同网络成员（可选），以及手动主机。点击在线远端，会在内容区用 Electron WebView 整屏打开那台机器自己的 DSH WebUI，外层只保留 **「返回本机」**。
 
-> 当前版本：`0.4.0`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则，不需要用户开管理员终端或手敲命令。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
+> 当前版本：`0.4.1`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则，不需要用户开管理员终端或手敲命令（0.4.1 修正了自动弹窗的进程启动选项）。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
 
 ![我的 DSH 侧栏分组](docs/screenshots/sidebar-group.png)
 
@@ -110,7 +110,7 @@ dsh --profile web --no-open --host <zerotier-ip> --port 3080 --public-url http:/
 
 #### 先放行 Windows 防火墙（0.4.0 自动引导）
 
-如果这台 Windows 电脑正在 ZeroTier 地址的 `3080` 上运行 DSH Web（即上一节的“远端”），0.4.0 的插件 Host 启动后会自动检查：缺少入站放行时，弹出一个原生说明窗口「dsh-tailnet · 允许其他电脑访问本机 DSH」：
+如果这台 Windows 电脑正在 ZeroTier 地址的 `3080` 上运行 DSH Web（即上一节的“远端”），0.4.x 的插件 Host 启动后会自动检查：缺少入站放行时，弹出一个原生说明窗口「dsh-tailnet · 允许其他电脑访问本机 DSH」：
 
 1. 点「确定」→ Windows 弹出 **UAC（用户账户控制）**，点「是」；
 2. 提权子进程自动添加一条规则：允许 ZeroTier 网段（本机适配器的实际子网，通常 `/24`）访问本机 TCP `3080`；
