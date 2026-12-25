@@ -1,0 +1,47 @@
+{
+  "name": "dsh-tailnet",
+  "version": "0.2.0",
+  "private": true,
+  "description": "My DSH: open other Tailscale or ZeroTier machines' DSH Web UIs inside DSH Desktop, with a native sidebar group, full-content Electron WebView, and a status and settings panel.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "tailscale",
+    "tailnet",
+    "zerotier",
+    "plugin"
+  ]
+}

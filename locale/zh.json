@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "我的 DSH · Tailscale / ZeroTier",
+    "description": "在 DSH Desktop 侧栏原生「工作区」上方增加同风格的「我的 DSH」分组。分组列出本机、同一 Tailscale 账号或同一 ZeroTier 网络上的其他电脑，以及手动主机；点击在线远端，会在整屏 Electron WebView 中打开那台机器自己的 DSH WebUI，外层只保留一个「返回本机」。Tailscale 设备通过本机 CLI 自动发现；ZeroTier 的网络与本地 IP 无需管理员权限即可读取，设置 ZEROTIER_CENTRAL_TOKEN 后还可选地通过 ZeroTier Central 发现其他成员。远端机器必须运行 `dsh --profile web`（Tailscale Serve HTTPS，或绑定到该机 ZeroTier IP 的 DSH Web）；整屏远端视图仅 DSH Desktop 支持。打开远端等于获得那台机器的 DSH owner 权限（可读写文件、执行命令），请只用于自己的设备并配合严格的网络 ACL。"
+  }
+}

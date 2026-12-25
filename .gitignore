@@ -1,0 +1,20 @@
+# Dependencies / build output
+node_modules/
+pnpm-lock.yaml
+*.log
+
+# Local test harnesses, reports and scratch files (never published)
+_test/
+_tools/
+_spike-bridge/
+.env
+.env.*
+*.local
+
+# Internal engineering notes (kept in the private workspace, not in the public repo)
+docs/DEV-CONTRACT.md
+docs/UX-REVIEW.md
+
+# OS junk
+.DS_Store
+Thumbs.db

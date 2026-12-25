@@ -1,0 +1,272 @@
+# dsh-tailnet · 我的 DSH
+
+在 DSH Desktop 的侧栏里，打开你其他电脑上的 DSH —— 支持 **Tailscale** 和 **ZeroTier**。
+
+`dsh-tailnet` 是一个 DSH 插件（Host + Client，两半合成一个本地 bundle）。它在原生「工作区」上方加入同风格的 **「我的 DSH」** 分组：本机、Tailscale 同账号设备、ZeroTier 同网络成员（可选），以及手动主机。点击在线远端，会在内容区用 Electron WebView 整屏打开那台机器自己的 DSH WebUI，外层只保留 **「返回本机」**。
+
+> 当前版本：`0.2.0`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
+
+![我的 DSH 侧栏分组](docs/screenshots/sidebar-group.png)
+
+## 它做了什么
+
+- **侧栏分组「我的 DSH」**：位于原生「工作区」上方，位置、字号、行高、inset、圆角、hover/选中态与原生侧栏对齐；侧栏收成 rail 时自动隐藏。
+  - **本机**：始终存在。
+  - **Tailscale 远端**：从 `tailscale status --json` 发现；只保留当前账号自己的、未打 tag、未共享、未过期的设备。保留离线设备（默认），点击只提示离线。
+  - **ZeroTier 远端**：本地网络/IP 无需管理员权限即可读取；配置 `ZEROTIER_CENTRAL_TOKEN` 后，可通过 ZeroTier Central 成员列表自动发现同网络成员。自动发现的主机默认使用 `http://<ZeroTier IP>:3080/`。
+  - 状态点 + 在线/离线文字；没有可用网络时给出可操作的提示。
+- **独立设置入口**：分组标题右侧的滑杆按钮，以及侧栏底部的 **「我的 DSH 设置」** 入口。打开后的弹窗含三个 tab：
+  - **概览**：Tailscale 后端/账号/Serve（Tailscale 可用时）、ZeroTier 网络与本机 ZeroTier IP、本机信息、主机列表与已本地化的 notices/错误；
+  - **设置**：自动发现、打开前确认、显示离线、Serve 端口、刷新间隔、手动主机（高级回退）；
+  - **部署帮助**：可复制的 Tailscale Serve 命令、ZeroTier 绑定命令与安全说明。
+- **整屏远端视图**：先弹风险确认（可关闭），确认后在本机页面上覆盖一个 fixed 全屏层（44px 顶栏 + 下方 WebView），在 Electron 的独立 WebView 分区中加载远端 DSH Web。外层**只有一个**「返回本机」按钮；返回时移除 WebView 并释放 Desktop WebView lease。
+- **防嵌套**：远端 URL 带 `?dshHostView=1`。如果远端也装了本插件，远端页面会隐藏全部 host UI。由于 DSH 匿名登录页不会启动 Client 插件，且登录成功后会丢掉 query，本插件另加两个跨登录标记：
+  - DSH Desktop 的整屏视图在远端同源页面加载后，通过 `webview.executeJavaScript` 注入一个无害的 `sessionStorage` 标记；
+  - 普通浏览器的新标签页回退使用命名窗口 `dsh-tailnet-host-view`，远端页面通过 `window.name` 识别。
+  这些标记只影响 UI 显示，**不是认证**，也不会绕过 DSH Web 自身的登录。
+- **缺失网络时降级**：没有 Tailscale 或 ZeroTier 时仍显示本机和手动主机；不会抛异常或让应用卡住。
+
+![我的 DSH 设置 · 概览](docs/screenshots/settings-overview.png)
+
+![部署帮助 · Tailscale 步骤](docs/screenshots/settings-help.png)
+
+![部署帮助 · ZeroTier 步骤](docs/screenshots/settings-help-zerotier.png)
+
+![打开远端前的风险确认（默认聚焦「取消」）](docs/screenshots/confirm-dialog.png)
+
+## 环境要求
+
+| 组件 | 要求 |
+|---|---|
+| 本机 | DSH Desktop `0.3.0-rc.4`；侧栏由 `@deepseek-ai/dsh-client-ui-sidebar` 提供 |
+| 远端 | 能运行 `dsh --profile web` 的机器；Tailscale 路径经 Serve 以 HTTPS 暴露，或 ZeroTier 路径绑定到该机 ZeroTier IP 的 HTTP 端口 |
+| Tailscale（可选） | 本机安装并登录 Tailscale，建议开启 MagicDNS/HTTPS。CLI 缺失、未登录、未运行时插件仍可用，但只能看到本机和手动主机 |
+| ZeroTier（可选） | 本机安装 ZeroTier One 并加入网络。读取本地网络/IP 不需要管理员；`zerotier-cli` 通常需要管理员，本插件不依赖它 |
+| 本机系统 | Windows 已实测本机 Host/Web 流程（含 ZeroTier 1.16.2）；macOS/Linux 的路径探测已实现但未在真机测试 |
+
+**整屏内嵌远端 DSH 只在 DSH Desktop 中提供。** 在普通 DSH Web 页面里点击远端，会改为打开新标签页（浏览器需允许弹窗；若被拦截会显示 toast 提示）。
+
+## 安装与启用
+
+从 GitHub 获取源码后，用 DSH CLI 把该目录加入 `desktop` profile（首次使用会初始化 profile）：
+
+```sh
+git clone https://github.com/zjlian/dsh-tailnet.git
+cd dsh-tailnet
+dsh plugin --profile desktop add .
+```
+
+也可以把克隆下来的目录作为本地 bundle 从 DSH Desktop 的插件管理界面安装。安装后刷新/重载或重启 DSH Desktop，侧栏「工作区」上方应出现「我的 DSH」。
+
+- 安装不需要构建：仓库里已经包含构建好的 `client.js`。只有修改 `src/client/` 后才需要运行 `node scripts/build-client.mjs`。
+- 更新：`git pull` 后重载/重启；如果 DSH 没有读到新文件，重新执行一次 `dsh plugin --profile desktop add .`。
+- 本插件是 **DSH 0.3.0-rc.4** 的本地 bundle，使用到 Desktop 的内部 WebView 桥（`window.dshDesktop.browser`）和当前侧栏 DOM 结构。DSH 升级后请先回归；不要跨大版本假定兼容。
+
+## 快速上手
+
+1. **本机网络**：安装并登录 Tailscale，或安装 ZeroTier 并加入一个网络（两者可同时使用；也可以都不用，只用「手动主机」）。
+2. **远端**：在要远程访问的机器上按[远端部署](#远端部署)启动 DSH Web。
+3. **发现**：等插件刷新（默认 20 秒，也可打开设置点「刷新」）。Tailscale 同账号设备会自动出现；ZeroTier 需要 `ZEROTIER_CENTRAL_TOKEN`（可选）才会自动发现成员，否则在 **设置 → 手动主机** 里填入远端的 ZeroTier 地址。
+4. **打开**：点击在线远端；默认先出现风险确认（目标 URL、权限提示；**默认聚焦「取消」**，Tab/Shift+Tab 只在取消/打开间循环，Esc 取消）。确认后内容区整屏显示远端 DSH WebUI。
+5. **登录远端**：首次进入某台远端时，看到的是 DSH 自己的登录页（「连接到此 Host」）。用远端 DSH 的登录令牌/链接或设备配对流程登录一次即可；登录后显示远端完整 DSH UI，外层仍只有「返回本机」。
+6. **返回**：点「返回本机」回到本机 DSH。远端登录 Cookie 保存在该主机的 WebView 分区中；同一主机后续通常可直接进入。
+
+> 详见[安全与边界](#安全与边界)：打开远端等于获得那台机器的 DSH owner 权限。
+
+## ZeroTier 支持
+
+### 本机能读到什么
+
+ZeroTier 本地状态由 Host 直接读取，不调用需要管理员权限的 `zerotier-cli`：
+
+- 读取 ZeroTier 数据目录下的 `networks.d/*.conf`，得到已加入网络的 ID 与名称；
+- 读取系统网络接口中名称包含网络 ID 的 ZeroTier 适配器（Windows 上是 `ZeroTier One [<nwid>]`），得到该网络的本地 IPv4；
+- 在「我的 DSH 设置 → 概览」的 **ZeroTier** 卡片中显示网络名、本地 ZeroTier IP 与连接状态。
+
+标准数据目录（可用环境变量 `ZEROTIER_DATA_DIR` 覆盖）：Windows `%ProgramData%\ZeroTier\One`；macOS `/Library/Application Support/ZeroTier/One`；Linux `/var/lib/zerotier-one`。如果只看到适配器而没有可读的数据目录，插件也会根据适配器名称推断网络 ID 和本地 IP。
+
+### 远端（要打开的那台机器）
+
+假设远端已加入 ZeroTier 网络，并且它的 ZeroTier IP 是 `<zerotier-ip>`（可在它的插件概览 ZeroTier 卡片看到，或管理员运行 `zerotier-cli listnetworks` 查看）：
+
+```sh
+dsh --profile web --no-open --host <zerotier-ip> --port 3080 --public-url http://<zerotier-ip>:3080/ --trusted-host <zerotier-ip>
+```
+
+- `--host` 必须是本机某个接口的具体 IPv4/IPv6 地址，DSH 拒绝 `0.0.0.0` 等通配地址。这里绑定的是该机的 ZeroTier 地址，而不是局域网/公网地址。
+- `--public-url` 只负责公告浏览器访问的公开根地址；`--trusted-host` 让 DSH 接受以该地址访问的请求。
+- 在远端防火墙/ZeroTier ACL 中允许本机访问 TCP `3080`（Windows 首次监听时可能会询问是否允许入站）。只允许可信的 ZeroTier 成员访问，不要把 3080 端口映射到公网或普通局域网。
+- 端口 `3080` 是自动发现默认使用的端口；如果改了端口，请在客户端用**手动主机**填完整 URL。
+- ZeroTier 没有 Tailscale Serve 那样的 HTTPS 终止。上面的地址是 `http://`，流量在 ZeroTier 自己的加密隧道内；如果所在网络不可信或需要 HTTPS，请自备反向代理/证书，并在手动主机中填写 `https://` 地址。
+
+### 本机（要打开远端的那台机器）
+
+**方式 A：手动主机（默认端口 3080 或任意端口/HTTPS）**
+
+在 **设置 → 手动主机** 添加一行：
+
+```text
+Home PC = http://<zerotier-ip>:3080/
+```
+
+保存并刷新后，侧栏出现「Home PC」。点击它会打开风险确认；确认后整屏加载远端的 DSH 登录页。手动主机可以是 `http://` 或 `https://`，可以带路径和自定义端口；插件会自动附加 `dshHostView=1`。
+
+**方式 B：ZeroTier Central 自动发现（可选）**
+
+1. 在 ZeroTier Central 的账号页面生成 API token（只读成员列表即可；不要提交到仓库或写进手动主机 URL）。
+2. 在**启动 DSH Desktop 的环境**中设置 `ZEROTIER_CENTRAL_TOKEN`，然后重启 DSH Desktop。Windows 可在「系统属性 → 环境变量」中为用户变量设置，或从设置了该变量的终端启动 DSH Desktop。
+3. Host 会读取本机已加入的网络，调用 ZeroTier Legacy Central API 的成员列表，把**已授权且分配了 IPv4** 的成员显示为 `ZeroTier` 主机（自动排除本机）；在线状态优先使用接口的 `online` 字段，否则用 `lastSeen` 是否在 5 分钟内做近似判断。离线成员是否显示由 `showOffline` 控制。
+4. 自动发现的主机 URL 固定为 `http://<ip>:3080/?dshHostView=1`。其他端口或 HTTPS 请用手动主机。
+
+限制与说明：
+
+- Token 只从环境变量读取，**不会**写入插件配置、`state`、通知、日志或仓库；在设置界面中也没有 token 输入框。`state.zerotier.central` 只报告是否已配置、是否成功和发现数量。
+- 最多查询 5 个本机已加入的网络；成员总主机数与其他来源合计受 40 台上限约束。免费 Central API 有速率限制，插件使用状态缓存并只在刷新时查询，不会高频轮询。
+- 无效/无权限 token、网络错误、超时会显示在 ZeroTier 卡片/通知中；手动主机仍然可用。
+- **本仓库的验证环境没有 ZeroTier Central token**：自动发现仅由 fixture 单测覆盖，未对真实 Central 账号做在线验证。真实账号的成员字段/在线判定可能与本仓库的假设不同；如遇问题，请先用方式 A 的手动主机。
+- 自动发现不是访问控制：Central 的 `authorized` 过滤只用于列表展示，真正的访问控制由 ZeroTier 网络规则/ACL、远端防火墙与 DSH 自身登录负责。
+- 关闭设置里的 `autoDiscover` 会同时关闭 Tailscale 自动发现与 ZeroTier Central 自动发现；ZeroTier 卡片和本机 IP 仍会显示，手动主机不受影响。
+
+## Tailscale 部署
+
+远端机器需要能运行 DSH，并且其 Web 服务**只监听回环地址**，由 Tailscale Serve 终止 TLS 并在 tailnet 内转发。不要直接把 DSH 端口暴露到局域网/公网，也不要启用 Funnel。
+
+### 1. 在远端启动 DSH Web
+
+```sh
+dsh --profile web --no-open --port 3080 --public-url https://<dns-name>:8443/ --trusted-host <dns-name>
+```
+
+- `<dns-name>` 是远端机器的 Tailscale DNS 名（例如 `my-pc.tailnet-xxxx.ts.net`）。
+- `--public-url` 只负责公告浏览器访问的公开根地址；`--trusted-host <dns-name>` 让 DSH 接受经 Serve 以该域名访问的请求。省略 `--trusted-host` 时请求会被 DSH 的 Host 栅栏拒绝。
+- 这里不需要 `--host`：DSH 默认只监听 `127.0.0.1`，由本机 Serve 转发。不要传 `0.0.0.0` 或通配地址。
+- 端口 `3080` 可换；只要 Serve 目标与 `--public-url` 一致即可。若 Serve 的 HTTPS 端口不是 `8443`，请把 `--public-url` 里的 `:8443` 一起改掉，并同步插件设置里的 **Serve 端口**。
+
+### 2. 用 Tailscale Serve 暴露 HTTPS
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:3080
+```
+
+- 该命令把 tailnet 内 `https://<dns-name>:8443/` 转发到只监听回环的 DSH Web；证书由 Tailscale Serve 管理。
+- 如果所用 Tailscale 版本只接受端口目标，可等价写成 `tailscale serve --bg --https=8443 3080`（按本机 `tailscale serve --help` 为准）。
+- 查看状态：`tailscale serve status`。插件概览里的 Serve 状态来自 `tailscale serve status --json` 的只读解析；它不会替你执行或修改 Serve，也不会自动开启 Funnel。
+
+### 3. 从本机验证
+
+先在能访问 tailnet 的浏览器打开 `https://<dns-name>:8443/`，确认出现 DSH 登录页并能登录；然后再在 DSH Desktop 里从「我的 DSH」点击该远端。首次登录在整屏 WebView 内完成即可。
+
+### 4. 可选：在远端也安装本插件
+
+如果远端只运行普通 DSH Web、没有安装 `dsh-tailnet`，远端页面本来就没有「我的 DSH」UI，不需要额外处理。若远端 profile **也**安装了本插件，本插件会通过 `?dshHostView=1` 与上述跨登录标记隐藏远端自己的 host UI，避免嵌套出第二套「我的 DSH」/设置入口。建议两端使用同一版本；旧版本或第三方 fork 可能不认识跨登录标记，在登录页跳转后可能露出远端自己的分组。
+
+## 设置项
+
+设置在插件自己的 **我的 DSH 设置 → 设置** 中编辑，保存后写入 profile 的插件配置（由 DSH `configEditor` 持久化到 `profiles/<profile>/cordis.patch.yml` 的 `dsh-tailnet` 行）。只提交改动过的字段。
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `autoDiscover` | `true` | 开启 Tailscale 同账号发现与 ZeroTier Central 自动发现（两者可独立可用） |
+| `confirmBeforeOpen` | `true` | 点击在线远端时先显示风险/目标确认弹窗；关闭后直接打开 |
+| `showOffline` | `true` | 保留离线主机但不可打开；关闭后只列出在线主机 |
+| `servePort` | `8443` | 远端 DSH 通过 Tailscale Serve 暴露的 HTTPS 端口，用于生成 `https://<dnsName>:<servePort>/?dshHostView=1`。必须与远端 Serve 的 `--https` 端口一致；修改时同步改远端 `--public-url`。ZeroTier 自动发现固定用 3080，不走此字段 |
+| `refreshSeconds` | `20` | 自动刷新状态/主机的间隔，范围 5–300 秒；页面隐藏时暂停，回到前台会按需刷新 |
+| `manualHosts` | `[]` | 手动主机回退，最多 20 个：`{ name, url }`。设置界面里每行一个 `名称 = URL`，`#` 开头为注释；URL 不能含用户名/密码，不能带控制字符。适用于 ZeroTier 的 `http://<ip>:3080/`、其他端口或任意 http(s) 地址 |
+| `tailscalePath` | `""` | 可选的自定义 `tailscale` 可执行文件路径/命令名（不走 shell）。**当前只在插件配置文件中设置**，设置面板不提供输入框 |
+
+补充说明：
+
+- 手动主机是高级回退：**不要粘贴带启动 token 的链接**，也不要把带凭据的 URL 留在配置里。确认弹窗会显示目标 URL；截图/分享前请留意。
+- 手动主机 URL 中不要放用户名/密码；ZeroTier/Central token 只放环境变量，不要放手动主机 URL。
+- 保存后插件会重启 Host 行并刷新状态确认生效；保存失败时设置面板保留草稿、显示错误并可重试。
+
+## 安全与边界
+
+- **打开远端 = 那台机器的 DSH owner 权限**。DSH owner 可读写文件、执行命令，约等于远程代码执行能力。请只打开你自己的可信设备，并在 Tailscale ACL / ZeroTier 网络规则中限制可访问这些端口的成员/设备。
+- **不要启用 Tailscale Funnel**。Funnel 会把远端 DSH 暴露到公网；本插件只需要 tailnet 内部访问。概览发现 Funnel 启用时会显示警告。
+- **ZeroTier 路径只绑定 ZeroTier 地址，不要绑定公网/局域网地址，也不要把 3080 端口转发到公网**。ZeroTier 网络内的其他成员如果被 ACL 允许访问该端口，就能看到 DSH 登录页；请用 ZeroTier 的成员授权/ACL 与远端防火墙限制访问。
+- **DSH Web 自身认证仍然生效**。`?dshHostView=1`、`window.name` 和 `sessionStorage` 标记只用于隐藏/显示 host UI，不提供任何访问权限；没有 DSH 登录会话时，远端仍会停在登录页。
+- **插件不保存登录 token**。远端登录在远端 DSH Web 自己的登录页内完成；会话 Cookie 由 Electron WebView 的分区管理。插件只保存手动主机的 `name`/`url` 配置。请不要把启动 token 写进手动主机：`state.config.manualHosts` 与确认弹窗会包含原始 URL（仅本机 owner 可读取，插件不写日志/notice/error）。
+- **ZeroTier Central token**：只从 `ZEROTIER_CENTRAL_TOKEN` 环境变量读取，插件不把它写入配置、状态或日志；不要把它写进仓库、手动主机 URL 或截图。建议使用权限最小的 token，并定期轮换。
+- **自动发现过滤不是访问控制**。Tailscale 按账号/用户 ID 过滤，ZeroTier Central 只列 authorized 且有 IPv4 的成员；这些只是列表过滤，不能替代 ACL、防火墙或操作系统权限。
+- **WebView 安全基线由 Desktop 桥提供**：独立分区、无 Node 集成、context isolation、拒绝权限请求/下载、限制主框架导航在 http(s) 且非 Desktop 自身 Host 端口。插件在外层只执行一个同源 `sessionStorage.setItem` 标记脚本；不读取远端内容，不向第三方来源注入。
+- **返回即释放**：返回先移除 WebView 元素再释放 lease；再次打开时重新获取 lease。不会把远端页面留在后台长期运行。
+- **手动主机**可以指向任意 http/https 地址；插件无法验证对方是 DSH。非 HTTPS 手动主机不会被插件二次加密，请只在可信本地/隧道中使用（ZeroTier 的 `http://` 依赖 ZeroTier 自身加密）。
+
+## 限制与未验证项
+
+- **ZeroTier Central 自动发现未真机验证**：验证环境没有 Central token；成员解析、过滤、在线判定、错误路径由 fixture 单测覆盖，未对真实 Central API 做在线请求验证。请先用手动主机方式。
+- **真实跨机 ZeroTier 未验证**：本机完成了 ZeroTier 本地状态读取与（见验证状态）ZeroTier 地址上的 DSH Web 验证；没有第二台物理机/第二台 ZeroTier 成员参与端到端验证。
+- **真实 Tailscale 账号/Tailnet 未验证**：验证环境没有 Tailscale CLI；自动发现、离线判定、Serve 状态解析由 fixture 单测覆盖，缺失 Tailscale 的真实降级路径已运行。
+- **真实远端 DSH 经 Tailscale Serve + 有效 TLS 证书**未验证；整屏 WebView 流程的端到端验证使用本机隔离 DSH Web 作为远端目标（见验证状态），验证的是 WebView/登录/隔离/防嵌套链路，不是 Tailscale 证书链与 MagicDNS。
+- **普通浏览器 / Web 回退**仅是真 Desktop 整屏不可用时的降级；Web 回退没有外层单按钮约束，浏览器标签栏/地址栏仍在。真实放行的新标签页里 `window.name` 跨登录防嵌套未做端到端验证。
+- **仅 DSH Desktop 提供整屏内嵌**；不包含 Tailscale/ZeroTier SSO 自动登录；每台远端首次需要走 DSH Web 登录。
+- **不自动安装/登录 Tailscale 或 ZeroTier，不自动配置 Serve、ZeroTier 网络、防火墙或 Funnel**；这些都需要用户按上面命令手动完成。
+- **不聚合远端会话、消息或工作区到本机列表**：整屏只显示远端自己的 DSH WebUI；一次只显示一个远端视图。
+- **Tailscale 自动发现只覆盖同账号下自己的、未打 tag、未共享、未过期设备**；其他情况请用**手动主机**。
+- **ZeroTier 自动发现只覆盖本机已加入网络（最多 5 个）且 Central 返回的 authorized、有 IPv4 的成员**；没有 IPv4、未授权、其他网络或非 Central 管理的成员请用手动主机。
+- **远端 URL 固定为根路径**（Tailscale：`https://<dnsName>:<servePort>/?dshHostView=1`；ZeroTier 自动发现：`http://<ip>:3080/?dshHostView=1`）；手动主机可带路径，但子路径部署未测试。
+- **`tailscalePath` 只能在插件配置文件中设置**；设置面板不提供该字段。ZeroTier 数据目录可用 `ZEROTIER_DATA_DIR` 环境变量覆盖，也没有设置面板输入框。
+- **依赖 Desktop 内部 WebView 桥与 DSH 0.3.0-rc.4 的侧栏 DOM/Electron 版本**：升级 DSH、替换侧栏或 WebView 策略后可能失效；升级后请回归。
+- 手动主机的 WebView 登录分区以主机列表位置/ID 为键；删除或重排手动主机后可能需要重新登录（Cookie 仍按远端 origin 隔离，不会发给其他来源）。
+- **已知 UX 后续项**：设置面板在未保存草稿时按 X/遮罩/Esc 仍会直接关闭、不弹确认；整屏远端加载失败卡不提供重试按钮（为遵守“外层只有一个返回本机”，重试需重新打开或返回后再点）；侧栏 rail 收起时分组隐藏、仅保留底部设置入口。
+
+## 验证状态
+
+> 本节只写实际做过的验证，以及明确未验证的部分。截图来自真实运行的 DSH Web（同一份 Client 代码），**不是**设计稿；公开截图中的主机名、ZeroTier 网络名/IP 已脱敏为示例值。
+
+### 已实测
+
+- **Host 单测**：`node --test test/host/*.test.mjs` — **105 / 105 通过**。覆盖 Tailscale 解析/过滤/CLI 错误/Serve/缓存/配置/路由，以及 ZeroTier 本地网络读取、接口映射、Central 成员解析（fixture）、自机/离线/未授权过滤、去重、40 台上限、401/403/超时/坏 JSON、token 不泄露、双 provider 合并与通知抑制。
+- **真实 ZeroTier 本机状态（Windows，ZeroTier One 1.16.2）**：在普通用户（非管理员）下，Host 实际读取到 `C:\ProgramData\ZeroTier\One\networks.d` 中已加入的网络和 `ZeroTier One [<nwid>]` 适配器的本机 IPv4；`zerotier-cli` 因缺少管理员权限失败，但插件不依赖它。未在 macOS/Linux 真机验证。
+- **真实 DSH Web `0.3.0-rc.4`（隔离 `DSH_HOME`、独立端口、安装正式插件）**：用全新临时 Edge profile（独立 `user-data-dir`，不读取/不清空任何已有浏览器 profile，用完即删）在 1440×900 实测：侧栏「我的 DSH」显示本机与「未发现其他设备」提示；底部入口与弹窗标题为「我的 DSH 设置」；概览在无 Tailscale、ZeroTier 已连接时只显示 ZeroTier 卡（网络名 + 本机 ZeroTier IP）和本机卡，不显示 Tailscale 缺失卡、账号或 Serve/Funnel；设置与帮助三 tab 完整、无 raw key；ZeroTier 帮助小节含命令与复制按钮；`?dshHostView=1` 隐藏所有 host UI（`[data-dsh-tailnet]` 数量为 0）。截图见 `docs/screenshots/`（真实 WebUI，主机名/网络名/IP 已替换为示例值）。
+- **真实 DSH Desktop `0.3.0-rc.4`**：0.1.0 的整屏 WebView 流程在真实 Desktop 上跑过完整 E2E：63/63 关键项 + 6/6 可选通过，含登录页 `sessionStorage` 标记、防嵌套、返回/重开、错误路径与清理。0.2.0 没有改动 WebView/确认弹窗代码；但为避免重启正在使用的 Desktop，0.2.0 未在重启后的 Desktop 进程上重跑整屏 E2E（Desktop 与 Web 共用同一份 Client/Host 代码）。
+- **ZeroTier 地址上的 DSH Web**：在本机用 `dsh --profile web --no-open --host <本机 ZeroTier IP> --port 3080 --public-url http://<本机 ZeroTier IP>:3080/ --trusted-host <本机 ZeroTier IP>` 启动隔离 DSH Web；从 `http://<ZeroTier IP>:3080/` 得到 DSH 登录页（`#token-form`），用一次性 token 登录后进入完整 DSH UI。随后在测试 Web 的插件中通过正式 `POST /__dsh_tailnet/config` 添加手动主机 `Home ZT = http://<ZeroTier IP>:3080/`，刷新后侧栏出现该主机；点击后确认框显示目标 `http://<ZeroTier IP>:3080/?dshHostView=1`，默认焦点在「取消」；取消并重置手动主机后，侧栏恢复仅本机。此验证是同一台机器经自己的 ZeroTier 地址访问，不是两台物理机。
+- **ZeroTier Central 自动发现**：仅 fixture 单测；无真实 token，未对在线 API 验证。`central` 的 fixture 覆盖 401/403、HTTP 错误、超时、坏 JSON、自机/未授权/IPv4 过滤、online/lastSeen 判定、去重与 40 台上限。
+- **真实 Tailscale**：验证环境未安装 Tailscale CLI；Tailscale 相关路径只由 fixture 单测覆盖，缺失 Tailscale 的真实降级路径已实际运行。未验证真实账号自动发现/Serve/TLS。
+
+### 未验证 / 限制
+
+- 真实 ZeroTier Central 账号与真实两台物理机之间的 ZeroTier 跨机访问（见上）。
+- 真实 Tailscale 账号/Tailnet、Tailscale Serve + 有效 TLS 证书。
+- 普通浏览器新标签页回退中 `window.name` 跨登录防嵌套的真实端到端（自动化环境会拦截弹窗，只实测了拦截 toast）。
+- macOS/Linux 的路径探测、字体/DPI/深色主题全矩阵视觉回归。
+- 真实 Desktop 原生窗口截图（验证环境的 Computer Use 访问受限；Desktop 侧通过页面内自动化与 DOM/事件/PDF 证据验证，视觉截图来自同代码的真实 DSH Web）。
+
+## 开发
+
+```
+dsh-tailnet/
+├─ index.js                 Host 入口：apply + Config + routes
+├─ lib/host/                Tailscale CLI/发现/Serve 解析、ZeroTier 本地状态与 Central 发现、状态、配置与 HTTP 路由
+├─ client.js                构建产物：由 scripts/build-client.mjs 生成，勿手改
+├─ src/client/              可编辑的 Client 片段（i18n/icons/sidebar/settings/hostview/controller/apply）
+├─ scripts/build-client.mjs 按顺序拼接片段并做语法检查
+├─ test/host/               node --test 单测
+├─ docs/screenshots/        真实 WebUI 截图（脱敏）
+├─ locale/                  DSH 插件列表/详情用中英元数据
+├─ icon.svg                 原创线性「屏幕内四节点 mesh」图标
+└─ cordis.patch.yml         默认配置与挂载行
+```
+
+- 修改 Client 后重新构建：`node scripts/build-client.mjs`（会重写 `client.js` 并做 `node --check`）。
+- 跑 Host 测试：`node --test test/host/*.test.mjs`（测试不依赖 DSH 运行时或网络；需要 Node 22+）。
+- **Host 路由**：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner，校验后经 `configEditor`）、`GET /__dsh_tailnet/info`（匿名产品信息）。
+- **ZeroTier 环境变量**：`ZEROTIER_CENTRAL_TOKEN`（可选，开启 Central 自动发现）、`ZEROTIER_DATA_DIR`（可选，覆盖标准数据目录）。两者都不会写入仓库或插件配置。
+- 修改 Client 后需要重新 `scripts/build-client.mjs`；Desktop 端会通过 HMR/刷新读取新 `client.js`（若 HMR 未生效则重启 Desktop）。
+
+## 卸载 / 更新
+
+- **插件管理器**：在插件管理中移除 `dsh-tailnet`，通常需要重载/重启 DSH Desktop。
+- **CLI**（profile 默认 `desktop`，按需加 `--profile`）：
+
+```sh
+dsh plugin --profile desktop remove dsh-tailnet
+```
+
+- 卸载插件不会自动删除 `profiles/<profile>/cordis.patch.yml` 里残留的 `dsh-tailnet` 配置行；如不再需要，可手动删除该行。移除后请刷新/重启应用。
+- 更新：`git pull` 后重载或重启；若 DSH 没有读到新文件，重新执行 `dsh plugin --profile desktop add .`。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 zjlian

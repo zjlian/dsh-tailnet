@@ -1,0 +1,14 @@
+# dsh-tailnet bundle patch: one row mounts the Host routes and the Client UI.
+# `我的 DSH` is added to the native sidebar by the Client half; this row's config
+# is editable from the plugin's own Tailnet settings panel via configEditor.
+- insert:
+    - id: dsh-tailnet
+      name: dsh-tailnet
+      config:
+        autoDiscover: true
+        confirmBeforeOpen: true
+        showOffline: true
+        servePort: 8443
+        refreshSeconds: 20
+        manualHosts: []
+        tailscalePath: ""
