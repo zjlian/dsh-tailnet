@@ -91,7 +91,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - 打开远端 = 那台机器的 DSH owner 权限。只打开可信设备，用 Tailscale ACL / ZeroTier 网络规则限制访问。
 - 不要 Funnel；不要把 ZeroTier 的 3080 / 3081 暴露到公网或转发。
 - DSH 自身的登录认证仍然生效；`?dshHostView=1`、`window.name`、`sessionStorage` 只是隐藏 UI 的标记，不是认证。
-- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 只在 `%TEMP%\dsh-tailnet-web.log`、授权后的 3081 响应、owner-only state 中；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，并校验来源在 ZeroTier 子网/回环内（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭；`DSH_TAILNET_AUTO_LOGIN_ALLOW=10.70.1.22,10.70.2.0/24` 可把允许范围缩到指定对端。成功发放 token 会在 `%TEMP%\dsh-tailnet-autologin.log` 记一行 `token served to <IP>`（不含 token）。
+- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 只在 `%TEMP%\dsh-tailnet-web.log`、授权后的 3081 响应、owner-only state 中；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，并校验来源在 ZeroTier 子网/回环内（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。
 - `ZEROTIER_CENTRAL_TOKEN` 只从环境变量读取，不写入配置、状态或日志。
 - WebView 安全基线由 DSH Desktop 桥提供：独立分区、无 Node 集成、context isolation、拒绝权限请求/下载、限制主框架导航。插件只注入一个同源 `sessionStorage` 标记。
 - 手动主机可指向任意 http(s) 地址，插件无法验证对方是 DSH；不要粘贴带 token 的链接。
@@ -119,7 +119,6 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 | `DSH_TAILNET_FIREWALL_PROMPT=0` | 关闭防火墙引导提示 |
 | `DSH_TAILNET_AUTO_LOGIN=0` | 关闭免配对自动登录 |
 | `DSH_TAILNET_AUTO_LOGIN_PROMPT=0` | 关闭自动登录授权提示 |
-| `DSH_TAILNET_AUTO_LOGIN_ALLOW` | 只允许这些 IPv4/CIDR 取自动登录 token（逗号分隔；默认整个 ZeroTier 网段） |
 | `DSH_TAILNET_DSH_CLI` | 指定自动启动用的 DSH CLI（一般不用） |
 
 ## 开发
@@ -131,7 +130,7 @@ dsh-tailnet/
 ├─ src/client/               可编辑的 Client 片段
 ├─ client.js                 构建产物（node scripts/build-client.mjs 生成，勿手改）
 ├─ test/host/                node --test 单测
-├─ docs/                     验证记录、截图、契约
+├─ docs/                     验证记录、截图
 ├─ locale/ · icon.svg · cordis.patch.yml
 └─ .github/workflows/publish.yml
 ```
