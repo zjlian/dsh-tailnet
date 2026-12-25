@@ -680,6 +680,7 @@ window.__ModuleLoader__.load({
       "settings.saved": "已保存",
       "settings.noChanges": "没有需要保存的改动",
       "settings.unsaved": "有未保存的更改",
+      "settings.unsavedConfirm": "有未保存的更改，确定放弃并关闭？",
       "settings.saveHint": "只提交改动过的字段。",
       "settings.saveNotAvailable": "当前环境不支持保存配置。",
       "settings.saveFailed": "保存失败：{detail}",
@@ -893,6 +894,7 @@ window.__ModuleLoader__.load({
       "settings.saved": "Saved",
       "settings.noChanges": "No changes to save",
       "settings.unsaved": "Unsaved changes",
+      "settings.unsavedConfirm": "You have unsaved changes. Discard them and close?",
       "settings.saveHint": "Only changed fields are submitted.",
       "settings.saveNotAvailable": "Saving configuration is not available in this environment.",
       "settings.saveFailed": "Save failed: {detail}",
@@ -1770,6 +1772,9 @@ window.__ModuleLoader__.load({
       let notifyReact = null;
       let previousFocus = null;
       let inReactEvent = false;
+      // Mirrors the Settings tab's unsaved-changes state so the outer close flow
+      // (X, backdrop, Esc) can confirm before discarding a draft.
+      let dirtyRef = false;
 
       function noop() {}
 
@@ -2222,6 +2227,7 @@ window.__ModuleLoader__.load({
 
       function teardown() {
         openState = false;
+        dirtyRef = false;
         notifyReact = null;
         unsubscribeController();
         const oldContainer = container;
@@ -2267,6 +2273,15 @@ window.__ModuleLoader__.load({
       }
 
       function requestCloseFromUI() {
+        if (dirtyRef) {
+          let discard = true;
+          try {
+            if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+              discard = window.confirm(t('settings.unsavedConfirm'));
+            }
+          } catch (_) { discard = true; }
+          if (!discard) return;
+        }
         inReactEvent = true;
         try { close(); } finally { inReactEvent = false; }
       }
@@ -2389,6 +2404,8 @@ window.__ModuleLoader__.load({
         }, [cfgSignature]);
 
         const currentDraft = lastSignatureRef.current === cfgSignature ? draft : draftFromConfig(config);
+        const draftDiff = buildPatch(currentDraft, baselineRef.current || config);
+        dirtyRef = Object.keys(draftDiff.patch).length > 0 || Object.keys(draftDiff.errors).length > 0;
 
         React.useEffect(function () {
           aliveRef.current = true;
