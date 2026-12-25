@@ -72,3 +72,23 @@ test('desktopprofile: returns null without a usable Desktop profile', (t) => {
   assert.equal(prepareDesktopWebProfile(home), null)
   assert.equal(prepareDesktopWebProfile(''), null)
 })
+
+test('desktopprofile: inherits Web welcome acknowledgement and preserves the mirror own acknowledgement', (t) => {
+  const { home, desktop } = fixture(t)
+  fs.writeFileSync(path.join(desktop, 'cordis.patch.yml'), '- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: 2026-08-13.1\n- id: other\n')
+  const web = path.join(home, 'profiles', 'web')
+  fs.mkdirSync(web, { recursive: true })
+  fs.writeFileSync(path.join(web, 'cordis.patch.yml'), '- id: ui-settings-general\n  config:\n    welcomeNoticeVersion: 2026-09-28.1\n')
+  prepareDesktopWebProfile(home)
+  const targetPatch = path.join(home, 'profiles', MIRRORED_PROFILE, 'cordis.patch.yml')
+  assert.match(fs.readFileSync(targetPatch, 'utf8'), /welcomeNoticeVersion: 2026-09-28\.1/)
+  assert.equal(prepareDesktopWebProfile(home).changed, false)
+
+  // The user acknowledges the notice in the remote view: that local value must
+  // survive the next mirror sync instead of reverting to Desktop's stale one.
+  fs.writeFileSync(targetPatch, fs.readFileSync(targetPatch, 'utf8').replace('2026-09-28.1', '2026-10-01.1'))
+  const result = prepareDesktopWebProfile(home)
+  assert.equal(result.changed, true)
+  assert.match(fs.readFileSync(targetPatch, 'utf8'), /welcomeNoticeVersion: 2026-10-01\.1/)
+  assert.equal(prepareDesktopWebProfile(home).changed, false)
+})
