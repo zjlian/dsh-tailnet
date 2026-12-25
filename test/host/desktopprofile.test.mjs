@@ -110,3 +110,26 @@ test('desktopprofile: reuses an existing node_modules junction that already poin
   assert.equal(fs.readlinkSync(junction), before)
   assert.equal(fs.statSync(path.join(junction, 'dsh-better-ptc')).isDirectory(), true)
 })
+test('desktopprofile: rebuilds a matching node_modules symlink that is not a usable directory (file-type symlink)', (t) => {
+  const { home } = fixture(t)
+  prepareDesktopWebProfile(home)
+  const junction = path.join(home, 'profiles', MIRRORED_PROFILE, 'node_modules')
+  const before = fs.readlinkSync(junction)
+  const originalStat = fs.statSync
+  const originalSymlink = fs.symlinkSync
+  let calls = 0
+  fs.statSync = function (p, ...rest) {
+    if (p === junction) { const error = new Error('EACCES: not a directory'); error.code = 'EACCES'; throw error }
+    return originalStat.call(this, p, ...rest)
+  }
+  fs.symlinkSync = function (...args) { calls += 1; return originalSymlink.apply(this, args) }
+  try {
+    prepareDesktopWebProfile(home)
+  } finally {
+    fs.statSync = originalStat
+    fs.symlinkSync = originalSymlink
+  }
+  assert.equal(calls, 1)
+  assert.equal(fs.readlinkSync(junction), before)
+  assert.equal(fs.statSync(path.join(junction, 'dsh-better-ptc')).isDirectory(), true)
+})
