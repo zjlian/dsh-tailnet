@@ -3627,18 +3627,20 @@ window.__ModuleLoader__.load({
 
     function showTailnetToast(text, tone) {
       if (typeof document === 'undefined') return;
+      const isError = tone === 'error';
       if (!tailnetToastEl) {
         tailnetToastEl = document.createElement('div');
         tailnetToastEl.className = 'dsh-tailnet-toast';
         tailnetToastEl.setAttribute('data-dsh-tailnet', 'toast');
-        tailnetToastEl.setAttribute('role', 'status');
-        tailnetToastEl.setAttribute('aria-live', 'polite');
         document.body.appendChild(tailnetToastEl);
       }
       tailnetToastEl.setAttribute('data-tone', tone || 'info');
+      // Errors should interrupt assistive tech and stay long enough to read.
+      tailnetToastEl.setAttribute('role', isError ? 'alert' : 'status');
+      tailnetToastEl.setAttribute('aria-live', isError ? 'assertive' : 'polite');
       tailnetToastEl.textContent = String(text || '');
       if (tailnetToastTimer) window.clearTimeout(tailnetToastTimer);
-      tailnetToastTimer = window.setTimeout(function () { hideTailnetToast(); }, 3600);
+      tailnetToastTimer = window.setTimeout(function () { hideTailnetToast(); }, isError ? 6000 : 3600);
     }
 
     function tailnetHostDisplayName(host, t) {

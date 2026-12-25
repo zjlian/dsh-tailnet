@@ -9,6 +9,7 @@ import {
   AUTO_LOGIN_RULE_NAME,
   buildAutoLoginPromptScript,
   isAllowedAutoLoginPeer,
+  parseAutoLoginAllowlist,
   readLatestLoginToken,
   startAutoLoginServer,
   stopAutoLoginServer,
@@ -80,12 +81,13 @@ test('autologin: token endpoint requires consent and serves only a bare token on
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-server-'))
   const log = path.join(dir, 'web.log')
   const home = path.join(dir, 'home')
+  const audit = path.join(dir, 'autologin.log')
   fs.mkdirSync(home, { recursive: true })
   fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
   let server = null
   try {
     server = await startAutoLoginServer({
-      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {},
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {}, auditLogPath: audit,
     })
     assert.ok(server)
     const denied = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/__dsh_tailnet/login-token`)
@@ -94,6 +96,9 @@ test('autologin: token endpoint requires consent and serves only a bare token on
 
     writeAutoLoginConsent(home)
     assert.equal(await fetchAutoLoginToken('127.0.0.1', { timeoutMs: 1000 }), TOKEN)
+    const auditText = fs.readFileSync(audit, 'utf8')
+    assert.match(auditText, /token served to 127\.0\.0\.1/)
+    assert.equal(auditText.includes(TOKEN), false)
     const notFound = await fetch(`http://127.0.0.1:${AUTO_LOGIN_PORT}/other`)
     assert.equal(notFound.status, 404)
   } finally {
@@ -106,19 +111,67 @@ test('autologin: token endpoint requires consent and serves only a bare token on
 test('autologin: token endpoint rejects a foreign Host header (DNS rebinding)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-host-'))
   const log = path.join(dir, 'web.log')
+  const audit = path.join(dir, 'autologin.log')
   const home = path.join(dir, 'home')
   fs.mkdirSync(home, { recursive: true })
   fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
   let server = null
   try {
     server = await startAutoLoginServer({
-      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {},
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, env: {}, auditLogPath: audit,
     })
     assert.ok(server)
     writeAutoLoginConsent(home)
     assert.equal(await rawGet('/__dsh_tailnet/login-token', '127.0.0.1:3081'), 200)
     assert.equal(await rawGet('/__dsh_tailnet/login-token', 'attacker.example:3081'), 403)
     assert.equal(await rawGet('/__dsh_tailnet/login-token', '127.0.0.1'), 403)
+    const auditText = fs.readFileSync(audit, 'utf8')
+    assert.equal((auditText.match(/token served to /g) || []).length, 1)
+    assert.match(auditText, /token served to 127\.0\.0\.1/)
+  } finally {
+    stopAutoLoginServer()
+    try { if (server) server.close() } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('autologin: optional DSH_TAILNET_AUTO_LOGIN_ALLOW narrows allowed peers', () => {
+  assert.equal(parseAutoLoginAllowlist(''), null)
+  assert.equal(parseAutoLoginAllowlist('   '), null)
+  const rules = parseAutoLoginAllowlist('10.70.1.22, 10.70.2.0/24, bogus, 10.70.3.0/33')
+  assert.equal(rules.length, 2)
+  assert.equal(isAllowedAutoLoginPeer('10.70.1.22', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('10.70.1.23', ['10.70.1.0/24'], rules), false)
+  assert.equal(isAllowedAutoLoginPeer('10.70.2.55', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('::ffff:10.70.2.55', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('127.0.0.1', ['10.70.1.0/24'], rules), true)
+  assert.equal(isAllowedAutoLoginPeer('10.70.9.9', ['10.70.9.0/24'], parseAutoLoginAllowlist('bogus')), false)
+  assert.deepEqual(parseAutoLoginAllowlist('10.70.1.22/'), [])
+  assert.deepEqual(parseAutoLoginAllowlist('10.70.2.0//24'), [])
+  const invalid = parseAutoLoginAllowlist('10.70.1.22/, 10.70.2.0//24, 10.70.3.0/24/1, 10.70.4.0/24.0, 10.70.5.0/0x18, 10.70.6.0/+24, 10.70.7.0/00, 10.70.8.0/ 24')
+  assert.deepEqual(invalid, [])
+  assert.equal(isAllowedAutoLoginPeer('10.70.1.23', ['10.70.0.0/16'], invalid), false)
+  assert.deepEqual(parseAutoLoginAllowlist('10.70.1.22/0').map((rule) => rule.prefix), [0])
+  assert.deepEqual(parseAutoLoginAllowlist('10.70.1.22/32').map((rule) => rule.prefix), [32])
+  assert.deepEqual(parseAutoLoginAllowlist('10.70.1.22/24').map((rule) => rule.prefix), [24])
+})
+
+test('autologin: DSH_TAILNET_AUTO_LOGIN_ALLOW is parsed for the running server', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-allow-env-'))
+  const log = path.join(dir, 'web.log')
+  const audit = path.join(dir, 'autologin.log')
+  const home = path.join(dir, 'home')
+  fs.mkdirSync(home, { recursive: true })
+  fs.writeFileSync(log, `dsh web: http://127.0.0.1:3080/?token=${TOKEN}\n`)
+  let server = null
+  try {
+    server = await startAutoLoginServer({
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, logPath: log, auditLogPath: audit,
+      env: { DSH_TAILNET_AUTO_LOGIN_ALLOW: '10.70.1.22/, 10.70.2.0/24' },
+    })
+    assert.ok(server)
+    const auditText = fs.readFileSync(audit, 'utf8')
+    assert.match(auditText, /auto-login allowlist active: 1 rule\(s\)/)
   } finally {
     stopAutoLoginServer()
     try { if (server) server.close() } catch {}
