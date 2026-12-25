@@ -105,18 +105,31 @@ export function apply(ctx, config = {}, overrides) {
   // it answers, the firewall onboarding prompts/UAC only if the inbound rule
   // is missing. Existing listeners are reused; never runs in tests (`overrides`
   // is an object there); never blocks plugin activation.
+  let cancelAutoServe = null
   if (productionEntry && process.platform === 'win32') {
     try {
-      const timer = setTimeout(() => {
-        ensureZeroTierWeb({ env: process.env }).catch(() => {})
+      const controller = new AbortController()
+      let timer = setTimeout(() => {
+        timer = null
+        if (controller.signal.aborted) return
+        ensureZeroTierWeb({ env: process.env, signal: controller.signal }).catch(() => {})
       }, 1500)
       if (timer && typeof timer.unref === 'function') timer.unref()
+      cancelAutoServe = () => {
+        try { clearTimeout(timer) } catch {}
+        timer = null
+        try { controller.abort() } catch {}
+      }
     } catch {
       // onboarding must not break activation
     }
   }
 
   return () => {
+    // DSH awaits this disposer during shutdown (including the Desktop update
+    // handoff): cancel a pending/in-flight auto-start before stopping the DSH
+    // Web child this activation owns, so nothing can spawn after disposal.
+    try { if (cancelAutoServe) cancelAutoServe() } catch {}
     try { disposeAutoServe() } catch {}
     disposeRoutes()
   }
