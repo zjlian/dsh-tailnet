@@ -23,6 +23,7 @@ function assertError(response, status, code) {
   assert.equal(response.status, status, response.text)
   assert.match(response.headers.get('content-type') ?? '', /^application\/json; charset=utf-8$/i)
   assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
   assert.equal(response.json?.error?.code, code, response.text)
   assert.equal(typeof response.json.error.message, 'string')
   assert.ok(response.json.error.message.length > 0)
@@ -114,6 +115,7 @@ test('state: owner GET returns the full State shape with no-store JSON', async (
     assert.equal(response.status, 200)
     assert.match(response.headers.get('content-type') ?? '', /^application\/json; charset=utf-8$/i)
     assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
     assert.equal(response.json.product, 'dsh-tailnet')
     assert.equal(response.json.generatedAt, '2023-11-14T22:13:20.000Z')
     assert.deepEqual(Object.keys(response.json).sort(), ['account', 'backend', 'config', 'generatedAt', 'hosts', 'notices', 'product', 'self', 'serve', 'zerotier'])
@@ -241,6 +243,7 @@ test('info: anonymous GET returns product identity; non-GET is 405; version over
     assert.equal(response.status, 200)
     assert.match(response.headers.get('content-type') ?? '', /^application\/json; charset=utf-8$/i)
     assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
     assert.deepEqual(response.json, {
       product: 'dsh-tailnet',
       version: '9.9.9',
@@ -295,6 +298,7 @@ test('config: valid partial POST merges with current, normalizes, calls editor.e
     assert.equal(response.status, 200, response.text)
     assert.match(response.headers.get('content-type') ?? '', /^application\/json; charset=utf-8$/i)
     assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
     assert.deepEqual(response.json, { ok: true })
 
     assert.equal(editor.edits, 1)
