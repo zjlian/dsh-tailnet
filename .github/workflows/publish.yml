@@ -1,0 +1,45 @@
+name: Publish to npm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-publish-dsh-tailnet
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Ensure npm supports trusted publishing
+        run: npm install --global npm@11.21.3
+
+      - name: Publish when package.json has a new version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "dsh-tailnet@$VERSION" version >/dev/null 2>&1; then
+            echo "dsh-tailnet@$VERSION is already published; skipping."
+            exit 0
+          fi
+
+          TAG=latest
+          case "$VERSION" in
+            *-*) TAG=next ;;
+          esac
+          echo "Publishing dsh-tailnet@$VERSION with dist-tag $TAG"
+          npm publish --access public --tag "$TAG"

@@ -4,9 +4,9 @@
 
 `dsh-tailnet` 是一个 DSH 插件（Host + Client，两半合成一个本地 bundle）。它在原生「工作区」上方加入同风格的 **「我的 DSH」** 分组：本机、Tailscale 同账号设备、ZeroTier 同网络成员（可选），以及手动主机。点击在线远端，会在内容区用 Electron WebView 整屏打开那台机器自己的 DSH WebUI，外层只保留 **「返回本机」**。
 
-> 当前版本：`0.6.5`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则（0.4.1 修正了自动弹窗的进程启动选项）。**0.5.0 起本机自动成为可访问主机**：Windows 上插件激活后，如果已加入 ZeroTier 网络、本机 ZeroTier 地址的 `3080` 还没有 DSH Web 在监听，插件会自动用随 Desktop 附带的 DSH CLI 启动 `web` profile（真实 `DSH_HOME`、绑定 ZeroTier 地址、端口 `3080`），就绪后自动走上面的防火墙提示/UAC；已有监听则复用，不会重复启动。这样双方装好插件后会自动互相出现在侧栏，不需要用户再开终端、填地址或记命令。**0.6.0 新增同一 ZeroTier 网络内的免配对自动登录**：本机用户一次明确授权后（原生提示 → UAC → 仅放行 ZeroTier 网段的内部端口 3081），对端 dsh-tailnet 扫描时只从该 ZeroTier 子网取得本机当前 DSH Web 启动令牌并直接打开登录后的地址，不再出现“申请配对/输入令牌”页面；未授权或未更新到 0.6.0 的对端仍回退到 DSH 自己的登录页。0.6.1 修复远程视图顶部栏无法拖动窗口的问题（顶部栏改为可拖拽，返回按钮保持可点）。**0.6.2 修复远程视图插件/斜杠命令缺失**：自动启动改为私有 `dsh-tailnet-web` profile，镜像 Desktop 的插件栈和配置（排除 Electron-only 的 `desktop-host` 与本插件自身），`/loop` 等 Desktop 第三方插件因此在远程可用；旧的裸 `web` 自动监听会重启升级，没有可用 Desktop profile 时仍回退 `web`。**0.6.3 修复远程视图重复弹出「预览版说明」**：镜像 profile 继承 Web profile 已确认的 `welcomeNoticeVersion`（并保留镜像自己的确认），不再继承 Desktop 的旧确认值，也不会在每次同步后把远程点击「继续」的结果覆盖掉；这不是 DSH 版本不匹配，预览提示由 profile 自己的确认标记控制。**0.6.4–0.6.5 修复插件导致 DSH Desktop 更新失败**：自动启动的 DSH Web 子进程现在归属启动它的插件激活；插件卸载（DSH Desktop 更新交接、退出或重载）会先取消未触发的 1.5 秒定时器与在途启动，再用 `taskkill /T /F` 停止这棵进程树，不再让残留的 `DeepSeek Harness.exe` 占住安装目录导致更新安装器中止；未被重启、原样复用的手动监听不受影响（手动 `--profile web` 仍按既有规则重启升级，手动 `dsh-tailnet-web` 会被当作遗留自动监听接管），上次异常退出遗留的 `dsh-tailnet-web` 监听会在下次激活时重启接管。0.6.5 修正 0.6.4 的卸载接线：`apply` 是普通函数，Cordis 会用 `new` 调用它，返回的函数不会作为 disposer 被收集；清理逻辑改为注册到 `ctx.effect`，真实 Desktop 退出/更新交接时才会真正停止自动 Web。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
+> 当前版本：`0.6.6`，面向 **DSH `0.3.0-rc.4`**。仓库/包名沿用 `dsh-tailnet`，0.2.0 起同时支持 ZeroTier。0.2.1 修复普通用户读不到 ZeroTier 数据目录但网卡已能识别时误显示 `networks-unreadable` 错误详情的问题；**0.3.0 新增 ZeroTier 网段自动探测**：默认在 ZeroTier 适配器所在子网内探测端口 `3080`，无需 Central token 或手动主机，发现运行中的 DSH Web 后自动作为 `ZeroTier` 主机列出（`ZEROTIER_SCAN=0` 可关闭）。**0.4.0 新增 Windows 防火墙引导**：当本机确实在 ZeroTier 地址的 `3080` 上提供 DSH Web 且缺少入站放行时，插件会弹出说明窗口；点「确定」后走 Windows UAC，用户点「是」即由提权子进程自动添加仅限 ZeroTier 网段的 TCP 3080 入站规则（0.4.1 修正了自动弹窗的进程启动选项）。**0.5.0 起本机自动成为可访问主机**：Windows 上插件激活后，如果已加入 ZeroTier 网络、本机 ZeroTier 地址的 `3080` 还没有 DSH Web 在监听，插件会自动用随 Desktop 附带的 DSH CLI 启动 `web` profile（真实 `DSH_HOME`、绑定 ZeroTier 地址、端口 `3080`），就绪后自动走上面的防火墙提示/UAC；已有监听则复用，不会重复启动。这样双方装好插件后会自动互相出现在侧栏，不需要用户再开终端、填地址或记命令。**0.6.0 新增同一 ZeroTier 网络内的免配对自动登录**：本机用户一次明确授权后（原生提示 → UAC → 仅放行 ZeroTier 网段的内部端口 3081），对端 dsh-tailnet 扫描时只从该 ZeroTier 子网取得本机当前 DSH Web 启动令牌并直接打开登录后的地址，不再出现“申请配对/输入令牌”页面；未授权或未更新到 0.6.0 的对端仍回退到 DSH 自己的登录页。0.6.1 修复远程视图顶部栏无法拖动窗口的问题（顶部栏改为可拖拽，返回按钮保持可点）。**0.6.2 修复远程视图插件/斜杠命令缺失**：自动启动改为私有 `dsh-tailnet-web` profile，镜像 Desktop 的插件栈和配置（排除 Electron-only 的 `desktop-host` 与本插件自身），`/loop` 等 Desktop 第三方插件因此在远程可用；旧的裸 `web` 自动监听会重启升级，没有可用 Desktop profile 时仍回退 `web`。**0.6.3 修复远程视图重复弹出「预览版说明」**：镜像 profile 继承 Web profile 已确认的 `welcomeNoticeVersion`（并保留镜像自己的确认），不再继承 Desktop 的旧确认值，也不会在每次同步后把远程点击「继续」的结果覆盖掉；这不是 DSH 版本不匹配，预览提示由 profile 自己的确认标记控制。**0.6.4–0.6.5 修复插件导致 DSH Desktop 更新失败**：自动启动的 DSH Web 子进程现在归属启动它的插件激活；插件卸载（DSH Desktop 更新交接、退出或重载）会先取消未触发的 1.5 秒定时器与在途启动，再用 `taskkill /T /F` 停止这棵进程树，不再让残留的 `DeepSeek Harness.exe` 占住安装目录导致更新安装器中止；未被重启、原样复用的手动监听不受影响（手动 `--profile web` 仍按既有规则重启升级，手动 `dsh-tailnet-web` 会被当作遗留自动监听接管），上次异常退出遗留的 `dsh-tailnet-web` 监听会在下次激活时重启接管。0.6.5 修正 0.6.4 的卸载接线：`apply` 是普通函数，Cordis 会用 `new` 调用它，返回的函数不会作为 disposer 被收集；清理逻辑改为注册到 `ctx.effect`，真实 Desktop 退出/更新交接时才会真正停止自动 Web。整屏内嵌远端 DSH 仅支持 **DSH Desktop**；普通浏览器（DSH Web）只是新标签页回退。真实 Tailscale 账号与真实 ZeroTier Central 账号的自动发现均未在本仓库的验证环境中真机端到端验证，详见[验证状态](#验证状态)。
 
-![我的 DSH 侧栏分组](docs/screenshots/sidebar-group.png)
+![我的 DSH 侧栏分组](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/sidebar-group.png)
 
 ## 它做了什么
 
@@ -26,13 +26,13 @@
   这些标记只影响 UI 显示，**不是认证**，也不会绕过 DSH Web 自身的登录。
 - **缺失网络时降级**：没有 Tailscale 或 ZeroTier 时仍显示本机和手动主机；不会抛异常或让应用卡住。
 
-![我的 DSH 设置 · 概览](docs/screenshots/settings-overview.png)
+![我的 DSH 设置 · 概览](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/settings-overview.png)
 
-![部署帮助 · Tailscale 步骤](docs/screenshots/settings-help.png)
+![部署帮助 · Tailscale 步骤](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/settings-help.png)
 
-![部署帮助 · ZeroTier 步骤](docs/screenshots/settings-help-zerotier.png)
+![部署帮助 · ZeroTier 步骤](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/settings-help-zerotier.png)
 
-![打开远端前的风险确认（默认聚焦「取消」）](docs/screenshots/confirm-dialog.png)
+![打开远端前的风险确认（默认聚焦「取消」）](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/confirm-dialog.png)
 
 ## 环境要求
 
@@ -48,13 +48,22 @@
 
 ## 安装与启用
 
-用 DSH CLI 直接把 GitHub 仓库加入 `desktop` profile（首次使用会初始化 profile）：
+从 npm 安装（推荐）：
 
 ```sh
-dsh plugin --profile desktop add github:zjlian/dsh-tailnet
+dsh plugin --profile desktop add dsh-tailnet
 ```
 
-或者先克隆再安装本地目录（适合想自己改代码/离线安装）：
+也可以在 DSH Desktop 的 **Plugins → Add plugin** 里填入 `dsh-tailnet`。首次安装会初始化 profile；安装后刷新/重载或重启 DSH Desktop，侧栏「工作区」上方应出现「我的 DSH」。
+
+- 安装不需要构建：npm 包里已经包含构建好的 `client.js`。只有修改 `src/client/` 的开发者才需要运行 `node scripts/build-client.mjs`。
+- **从旧来源迁移**：如果之前装过 `github:zjlian/dsh-tailnet` 或本地 `link:` 版本，请先在 Plugins 里移除旧来源一次，再按上面的包名从 npm 安装。迁移后直接用插件页的 **Versions → Update** 更新，不再需要卸载重装。
+- 更新：打开 **Plugins → dsh-tailnet → Versions**，检查并点 **Update**；更新后按提示重载或重启 DSH Desktop。也可以用 `dsh plugin --profile desktop add dsh-tailnet@latest`，然后重载/重启。`dsh --version` 应与 DSH Desktop 版本一致；不一致时使用 Desktop 自带的 CLI。
+- 本插件面向 **DSH 0.3.0-rc.4**，使用到 Desktop 的内部 WebView 桥（`window.dshDesktop.browser`）和当前侧栏 DOM 结构。DSH 升级后请先回归；不要跨大版本假定兼容。
+
+### 本地开发安装（维护者）
+
+只有修改源码时才用本地链接；普通安装不要走 `link:`：
 
 ```sh
 git clone https://github.com/zjlian/dsh-tailnet.git
@@ -62,12 +71,7 @@ cd dsh-tailnet
 dsh plugin --profile desktop add .
 ```
 
-也可以把克隆下来的目录作为本地 bundle 从 DSH Desktop 的插件管理界面安装。安装后刷新/重载或重启 DSH Desktop，侧栏「工作区」上方应出现「我的 DSH」。
-
-- 安装不需要构建：仓库里已经包含构建好的 `client.js`。只有修改 `src/client/` 后才需要运行 `node scripts/build-client.mjs`。
-- 安装方式已在隔离的 DSH Web `0.3.0-rc.4` profile 上实测：`add github:zjlian/dsh-tailnet`（pnpm 从 GitHub 拉取）与克隆后 `add .` 都能安装并启动 Host；`desktop` profile 使用同一 DSH CLI。
-- 更新：`git pull` 后重载/重启；如果 DSH 没有读到新文件，重新执行一次 `dsh plugin --profile desktop add .`。
-- 本插件是 **DSH 0.3.0-rc.4** 的本地 bundle，使用到 Desktop 的内部 WebView 桥（`window.dshDesktop.browser`）和当前侧栏 DOM 结构。DSH 升级后请先回归；不要跨大版本假定兼容。
+改完 Host 代码后让 DSH 重载（在 Plugins 里把 `dsh-tailnet` 这一行关→开，或调用 `plugin_manager` 的 `set_plugin` 并令 `enabled: true`；也可以彻底重启 Desktop）。改 Client 源码后先运行 `node scripts/build-client.mjs`，再等 Client HMR 或刷新页面。**不要卸载重装，也不要靠 `dsh plugin add .` 触发重载。**
 
 ## 快速上手
 
@@ -331,15 +335,23 @@ dsh-tailnet/
 
 ## 卸载 / 更新
 
-- **插件管理器**：在插件管理中移除 `dsh-tailnet`，通常需要重载/重启 DSH Desktop。
-- **CLI**（profile 默认 `desktop`，按需加 `--profile`）：
+- **更新（npm 安装）**：在 **Plugins → dsh-tailnet → Versions** 里检查并点 **Update**，然后按提示重载或重启。也可以用匹配 Desktop 版本的 CLI：`dsh plugin --profile desktop add dsh-tailnet@latest`，再重载/重启。
+- **更新（本地 link 开发安装）**：本地链接版不显示 Versions；按上面的「本地开发安装」修改源码后重载。要切换成 npm 发行版，先移除一次 `link:` 安装，再从 npm 安装。
+- **卸载**：在插件管理中移除 `dsh-tailnet`，或使用 CLI：
 
 ```sh
 dsh plugin --profile desktop remove dsh-tailnet
 ```
 
 - 卸载插件不会自动删除 `profiles/<profile>/cordis.patch.yml` 里残留的 `dsh-tailnet` 配置行；如不再需要，可手动删除该行。移除后请刷新/重启应用。
-- 更新：`git pull` 后重载或重启；若 DSH 没有读到新文件，重新执行 `dsh plugin --profile desktop add .`。
+- `git pull` 只更新你 clone 的源码，不会更新从 npm 安装的副本；npm 安装请使用插件页的 Versions → Update。
+
+## 维护与发布
+
+- 发布工作流是 [`.github/workflows/publish.yml`](https://github.com/zjlian/dsh-tailnet/blob/main/.github/workflows/publish.yml)：push 到 `main` 或手动 `workflow_dispatch` 时运行。它先检查 `package.json` 的版本是否已在 npm 上，已发布就跳过，否则通过 GitHub Actions OIDC Trusted Publishing 发布到 npm，不需要长期 `NPM_TOKEN`。
+- 发新版：修改代码并本地验证 → 提升 `package.json` 版本（同步 README 顶部的当前版本）→ commit 并 push 到 `main` → 等待 Actions 自动发布。
+- 本地验证：`npm test`、`npm run build`；`npm publish` 会通过 `prepublishOnly` 自动执行构建和测试。
+- npm 版本不可覆盖；workflow 不会自动修改版本号，也不会回写提交。带 `-` 的预发布版本会发到 `next` dist-tag，正式版本发到 `latest`。
 
 ## 许可证
 
