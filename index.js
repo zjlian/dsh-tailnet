@@ -29,6 +29,7 @@ export { Config, version, dshVersion, instanceId, buildInfo }
  * @param {object} [config] raw or normalized plugin config.
  * @param {object} [overrides] test seams: inspect/now/cacheTtlMs/platform/env/
  *   hostname/exists/exec/timeoutMs/zerotierDataDir/interfaces/fetchImpl/apiBase/
+ *   zerotierScan/scanProbe/scanTimeoutMs/scanCache/scanCacheTtlMs/
  *   getEditor/entry/version/dshVersion/instanceId.
  */
 export function apply(ctx, config = {}, overrides = {}) {
@@ -50,6 +51,13 @@ export function apply(ctx, config = {}, overrides = {}) {
       interfaces: seams.interfaces,
       fetchImpl: seams.fetchImpl,
       apiBase: seams.apiBase,
+      // Discover DSH Web hosts inside the user's own ZeroTier subnet(s) so
+      // ZeroTier works without a Central token or a manual-host entry.
+      zerotierScan: seams.zerotierScan !== false,
+      scanProbe: seams.scanProbe,
+      scanTimeoutMs: seams.scanTimeoutMs,
+      scanCache: seams.scanCache,
+      scanCacheTtlMs: seams.scanCacheTtlMs,
     })
 
   const service = createTailnetService({

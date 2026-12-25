@@ -8,6 +8,8 @@ import { inspectAll, inspectTailnet } from '../../lib/host/inspect.js'
 import {
   ZEROTIER_NOTICE_DISCONNECTED,
   inspectZeroTier,
+  probeDshLogin,
+  zerotierScanCandidates,
   zerotierDataDirCandidates,
 } from '../../lib/host/zerotier.js'
 import { createFallbackState, createTailnetService } from '../../lib/host/service.js'
@@ -172,6 +174,7 @@ test('local: no data dir and no ZeroTier adapters -> installed/running false, em
     dataDir: '',
     networks: [],
     central: { configured: false, ok: false, discovered: 0, error: null },
+    scan: { enabled: false, found: 0 },
     error: null,
   })
   assert.deepEqual(result.hosts, [])
@@ -973,4 +976,181 @@ test('HTTP state: default apply inspection uses inspectAll, includes zerotier, a
   } finally {
     await app.close()
   }
+})
+
+test('zt scan: candidates enumerate only ZeroTier subnets, skip local IPs, honor netmask and map network names', () => {
+  const interfaces = {
+    Ethernet: [{ family: 'IPv4', address: '192.168.1.5', netmask: '255.255.255.0' }],
+    [`ZeroTier One [${NET_A}]`]: [
+      { family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' },
+      { family: 'IPv6', address: 'fd00::5', netmask: 'ffff:ffff:ffff:ffff::' },
+    ],
+  }
+  const targets = zerotierScanCandidates({
+    interfaces,
+    localNetworks: [{ id: NET_A, name: 'Home Net', ips: ['10.70.1.5'] }],
+  })
+  assert.equal(targets.length, 253)
+  assert.equal(targets[0].ip, '10.70.1.1')
+  assert.equal(targets[targets.length - 1].ip, '10.70.1.254')
+  assert.equal(targets.some((target) => target.ip === '10.70.1.5'), false)
+  assert.equal(targets.some((target) => target.ip.startsWith('192.168.1.')), false)
+  assert.equal(targets.every((target) => target.networkId === NET_A && target.networkName === 'Home Net'), true)
+
+  // A /30 narrows the probe range and excludes the local address.
+  const small = zerotierScanCandidates({
+    interfaces: {
+      [`ZeroTier One [${NET_B}]`]: [{ family: 4, address: '10.88.0.5', netmask: '255.255.255.252' }],
+    },
+    localNetworks: [],
+  })
+  assert.deepEqual(small.map((target) => target.ip), ['10.88.0.6'])
+  assert.equal(small[0].networkId, NET_B)
+  assert.equal(small[0].networkName, '')
+
+  // Non-ZeroTier adapters are never scanned.
+  assert.deepEqual(zerotierScanCandidates({
+    interfaces: { Ethernet: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }] },
+    localNetworks: [],
+  }), [])
+})
+
+test('zt scan: probeDshLogin recognizes only the DSH Web login page and never throws', async () => {
+  const calls = []
+  const fakeFetch = (response) => async (url, init) => {
+    calls.push({ url, init })
+    if (response instanceof Error) throw response
+    return response
+  }
+  const htmlResponse = (status, body, contentType = 'text/html; charset=utf-8') => ({
+    status,
+    headers: new Headers({ 'content-type': contentType }),
+    body: null,
+    text: async () => body,
+  })
+
+  assert.equal(await probeDshLogin('10.70.1.9', {
+    fetchImpl: fakeFetch(htmlResponse(401, '<title>Connect to this Host</title><form id="token-form"></form>')),
+  }), true)
+  assert.equal(calls[0].url, 'http://10.70.1.9:3080/')
+  assert.equal(calls[0].init.method, 'GET')
+  assert.equal(calls[0].init.redirect, 'manual')
+  assert.equal(await probeDshLogin('10.70.1.9', {
+    fetchImpl: fakeFetch(htmlResponse(401, '<title>Router login</title>')),
+  }), false)
+  assert.equal(await probeDshLogin('10.70.1.9', {
+    fetchImpl: fakeFetch(htmlResponse(500, '<title>Connect to this Host</title>')),
+  }), false)
+  assert.equal(await probeDshLogin('10.70.1.9', {
+    fetchImpl: fakeFetch(htmlResponse(200, '<title>Connect to this Host</title>', 'application/json')),
+  }), false)
+  assert.equal(await probeDshLogin('10.70.1.9', { fetchImpl: fakeFetch(new Error('timeout')) }), false)
+  assert.equal(await probeDshLogin('not-an-ip', { fetchImpl: fakeFetch(htmlResponse(401, 'Connect to this Host')) }), false)
+})
+
+test('zt scan: adapter-subnet probe adds DSH Web hosts without a Central token', async () => {
+  const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
+  const interfaces = {
+    [`ZeroTier One [${NET_A}]`]: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+  }
+  const probed = []
+  const result = await inspectZeroTier({
+    zerotierDataDir: missing,
+    interfaces,
+    env: {},
+    platform: 'win32',
+    now: NOW,
+    zerotierScan: true,
+    scanCache: new Map(),
+    scanProbe: async (ip, info) => {
+      probed.push({ ip, info })
+      return ip === '10.70.1.9'
+    },
+  })
+  assert.equal(probed.length, 253)
+  assert.equal(probed.some((entry) => entry.ip === '10.70.1.9'), true)
+  assert.equal(probed.some((entry) => entry.ip === '10.70.1.5'), false)
+  assert.deepEqual(probed[0].info, { port: 3080, timeoutMs: 350 })
+  assert.equal(result.zerotier.error, null)
+  assert.equal(result.zerotier.central.configured, false)
+  assert.equal(result.zerotier.central.discovered, 1)
+  assert.deepEqual(result.zerotier.scan, { enabled: true, found: 1 })
+  assert.deepEqual(result.hosts, [{
+    id: 'zt-scan:10.70.1.9',
+    name: 'ZeroTier 10.70.1.9',
+    hostName: '',
+    dnsName: null,
+    ip: '10.70.1.9',
+    os: '',
+    online: true,
+    self: false,
+    lastSeen: null,
+    source: 'zerotier',
+    remoteUrl: 'http://10.70.1.9:3080/?dshHostView=1',
+    networkId: NET_A,
+    networkName: '',
+  }])
+  assert.deepEqual(result.notices, [])
+})
+
+test('zt scan: disabled by default, ZEROTIER_SCAN=0, or autoDiscover=false', async () => {
+  const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
+  const interfaces = {
+    [`ZeroTier One [${NET_A}]`]: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+  }
+  let calls = 0
+  const scanProbe = async () => {
+    calls += 1
+    return true
+  }
+  const base = { zerotierDataDir: missing, interfaces, platform: 'win32', now: NOW, scanProbe }
+
+  const noFlag = await inspectZeroTier({ ...base, env: {}, scanCache: new Map() })
+  assert.equal(calls, 0)
+  assert.deepEqual(noFlag.zerotier.scan, { enabled: false, found: 0 })
+  assert.deepEqual(noFlag.hosts, [])
+
+  const envOff = await inspectZeroTier({ ...base, env: { ZEROTIER_SCAN: '0' }, zerotierScan: true, scanCache: new Map() })
+  assert.equal(calls, 0)
+  assert.deepEqual(envOff.zerotier.scan, { enabled: false, found: 0 })
+
+  const autoOff = await inspectZeroTier({ ...base, env: {}, config: { autoDiscover: false }, zerotierScan: true, scanCache: new Map() })
+  assert.equal(calls, 0)
+  assert.deepEqual(autoOff.zerotier.scan, { enabled: false, found: 0 })
+})
+
+test('zt scan: caches hits for the TTL and rescans after it expires', async () => {
+  const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
+  const interfaces = {
+    [`ZeroTier One [${NET_A}]`]: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+  }
+  const cache = new Map()
+  let calls = 0
+  const options = {
+    zerotierDataDir: missing,
+    interfaces,
+    env: {},
+    platform: 'win32',
+    now: NOW,
+    zerotierScan: true,
+    scanCache: cache,
+    scanCacheTtlMs: 60000,
+    scanProbe: async (ip) => {
+      calls += 1
+      return ip === '10.70.1.9'
+    },
+  }
+  const first = await inspectZeroTier(options)
+  assert.equal(calls, 253)
+  assert.equal(first.hosts.length, 1)
+  assert.equal(cache.size, 1)
+
+  const cached = await inspectZeroTier({ ...options, now: NOW + 1000 })
+  assert.equal(calls, 253)
+  assert.equal(cached.hosts.length, 1)
+  assert.deepEqual(cached.zerotier.scan, { enabled: true, found: 1 })
+
+  const expired = await inspectZeroTier({ ...options, now: NOW + 60001 })
+  assert.equal(calls, 506)
+  assert.equal(expired.hosts.length, 1)
 })

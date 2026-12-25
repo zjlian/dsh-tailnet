@@ -117,8 +117,10 @@ const TAILNET_SETTINGS_ZH = {
   "settings.zerotier.hintNotConnected": "ZeroTier 已安装但未连接；请确认 ZeroTier 服务已启动并至少有一个网络处于已连接状态，然后点刷新。",
   "settings.zerotier.discovery.found": "Central 自动发现：已发现 {count} 台",
   "settings.zerotier.discovery.off": "自动发现已关闭",
-  "settings.zerotier.discovery.failed": "Central 自动发现失败：{error}",
-  "settings.zerotier.discovery.notConfigured": "未启用自动发现：设置环境变量 {token} 并重启 DSH；或直接用 ZeroTier IP 添加手动主机（端口 3080）。",
+    "settings.zerotier.discovery.failed": "Central 自动发现失败：{error}",
+    "settings.zerotier.discovery.notConfigured": "未启用自动发现：设置环境变量 {token} 并重启 DSH；或直接用 ZeroTier IP 添加手动主机（端口 3080）。",
+    "settings.zerotier.discovery.scanFound": "ZeroTier 网络自动发现：已找到 {count} 台运行 DSH Web 的电脑（端口 3080）。",
+    "settings.zerotier.discovery.scanEmpty": "已自动探测 ZeroTier 网络（端口 3080），暂未发现其他运行 DSH Web 的电脑。请确认另一台电脑已启动 DSH Web；也可设置 {token} 后重启 DSH。",
   "settings.zerotier.centralError.unauthorized": "API token 无效或无权限",
   "settings.zerotier.centralError.http": "HTTP {status}",
   "settings.zerotier.centralError.timeout": "请求超时",
@@ -328,8 +330,10 @@ const TAILNET_SETTINGS_EN = {
   "settings.zerotier.hintNotConnected": "ZeroTier is installed but not connected; make sure the ZeroTier service is running and at least one network is connected, then choose Refresh.",
   "settings.zerotier.discovery.found": "Central discovery: {count} found",
   "settings.zerotier.discovery.off": "Automatic discovery is off",
-  "settings.zerotier.discovery.failed": "Central discovery failed: {error}",
-  "settings.zerotier.discovery.notConfigured": "Automatic discovery is not enabled: set the {token} environment variable and restart DSH, or add manual hosts using the ZeroTier IP on port 3080.",
+    "settings.zerotier.discovery.failed": "Central discovery failed: {error}",
+    "settings.zerotier.discovery.notConfigured": "Automatic discovery is not enabled: set the {token} environment variable and restart DSH, or add manual hosts using the ZeroTier IP on port 3080.",
+    "settings.zerotier.discovery.scanFound": "ZeroTier network discovery: {count} computer(s) running DSH Web found (port 3080).",
+    "settings.zerotier.discovery.scanEmpty": "Scanned the ZeroTier network on port 3080 but found no other computer running DSH Web. Make sure DSH Web is running on the other computer, or set {token} and restart DSH.",
   "settings.zerotier.centralError.unauthorized": "invalid API token or insufficient permissions",
   "settings.zerotier.centralError.http": "HTTP {status}",
   "settings.zerotier.centralError.timeout": "request timed out",
@@ -2375,13 +2379,29 @@ function createTailnetSettings(options) {
             tailnetSettingsInlineCode(h, t('settings.zerotier.hintUseIp', { url: 'http://<ZeroTier IP>:3080/' }), ['http://<ZeroTier IP>:3080/'])
           ));
           const central = isPlainObject(z.central) ? z.central : null;
+          const scan = isPlainObject(z.scan) ? z.scan : null;
+          const scanEnabled = scan !== null && scan.enabled === true;
+          const scanCountRaw = scanEnabled ? Number(scan.found) : 0;
+          const scanCount = Number.isFinite(scanCountRaw) && scanCountRaw > 0 ? Math.floor(scanCountRaw) : 0;
           let discovery;
-          if (!central || central.configured !== true) {
+          if (scanCount > 0) {
             discovery = {
-              kind: 'not-configured',
-              text: t('settings.zerotier.discovery.notConfigured', { token: 'ZEROTIER_CENTRAL_TOKEN' }),
-              codes: ['ZEROTIER_CENTRAL_TOKEN'],
+              kind: 'found',
+              text: t('settings.zerotier.discovery.scanFound', { count: scanCount }),
+              codes: [],
             };
+          } else if (!central || central.configured !== true) {
+            discovery = scanEnabled
+              ? {
+                  kind: 'scan-empty',
+                  text: t('settings.zerotier.discovery.scanEmpty', { token: 'ZEROTIER_CENTRAL_TOKEN' }),
+                  codes: ['ZEROTIER_CENTRAL_TOKEN'],
+                }
+              : {
+                  kind: 'not-configured',
+                  text: t('settings.zerotier.discovery.notConfigured', { token: 'ZEROTIER_CENTRAL_TOKEN' }),
+                  codes: ['ZEROTIER_CENTRAL_TOKEN'],
+                };
           } else if (central.error === 'auto-disabled') {
             discovery = { kind: 'off', text: t('settings.zerotier.discovery.off'), codes: [] };
           } else if (central.error || central.ok === false) {
@@ -2393,7 +2413,7 @@ function createTailnetSettings(options) {
             discovery = { kind: 'found', text: t('settings.zerotier.discovery.found', { count: safeCount }), codes: [] };
           }
           children.push(h('p', {
-            className: (discovery.kind === 'not-configured' ? 'tn-hint' : 'tn-detail') + ' tn-zerotierDiscovery',
+            className: ((discovery.kind === 'not-configured' || discovery.kind === 'scan-empty') ? 'tn-hint' : 'tn-detail') + ' tn-zerotierDiscovery',
             key: 'discovery',
             'data-zerotier-central': discovery.kind,
           }, tailnetSettingsInlineCode(h, discovery.text, discovery.codes)));

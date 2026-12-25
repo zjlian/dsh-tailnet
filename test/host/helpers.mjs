@@ -43,7 +43,9 @@ export function createFakeCtx({ editor, entry } = {}) {
 
 export async function startApp({ config = {}, overrides = {}, editor, entry = { id: 'dsh-tailnet' } } = {}) {
   const { ctx, routes } = createFakeCtx({ editor, entry })
-  const dispose = apply(ctx, config, overrides)
+  // Tests must not probe real networks: disable the ZeroTier subnet scan unless
+  // a test explicitly opts in with `zerotierScan: true`.
+  const dispose = apply(ctx, config, { zerotierScan: false, ...overrides })
   const sockets = new Set()
 
   const server = http.createServer(async (req, res) => {
