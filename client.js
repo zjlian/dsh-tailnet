@@ -3470,7 +3470,10 @@ window.__ModuleLoader__.load({
       background: var(--dsw-alias-bg-base, #fff);
       border-bottom: 0.5px solid var(--dsw-alias-border-l1, rgba(0,0,0,.06));
       color: var(--dsw-alias-label-primary, #0f1115);
-      -webkit-app-region: no-drag;
+      /* The host bar is this window's title bar in remote view: drag the window
+         from its empty space; interactive children opt out below. */
+      -webkit-app-region: drag;
+      user-select: none;
     }
     .dsh-tailnet-back {
       flex: none; display: inline-flex; align-items: center; gap: 5px;
