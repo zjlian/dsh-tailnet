@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 import {
   ensureZeroTierWeb,
@@ -17,6 +20,7 @@ test('autoserve: fixed web args and bundled CLI resolution', () => {
     '--profile', 'web', '--no-open', '--host', '10.70.1.5',
     '--port', '3080', '--public-url', 'http://10.70.1.5:3080/', '--trusted-host', '10.70.1.5',
   ])
+  assert.deepEqual(zeroTierWebArgs('10.70.1.5', 'dsh-tailnet-web').slice(0, 2), ['--profile', 'dsh-tailnet-web'])
   const exists = (candidate) => {
     const c = candidate.replace(/\\/g, '/')
     return (c.startsWith('C:/app/resources/') && c.endsWith('runtime/cli/bin/dsh.cmd')) || c === 'D:/custom/dsh.cmd'
@@ -95,4 +99,84 @@ test('autoserve: spawns bundled DSH Web on the ZeroTier address and prompts afte
   assert.equal(spawned.options.env.DSH_HOME, 'C:/Users/test/.dsh')
   assert.equal(spawned.options.windowsHide, true)
   assert.equal(prompts.length, 1)
+})
+
+function desktopProfileFixture(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-tailnet-autoserve-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const desktop = path.join(home, 'profiles', 'desktop')
+  fs.mkdirSync(path.join(desktop, 'node_modules', 'dsh-tailnet'), { recursive: true })
+  fs.writeFileSync(path.join(desktop, 'node_modules', 'dsh-tailnet', 'package.json'), JSON.stringify({ name: 'dsh-tailnet', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+  fs.writeFileSync(path.join(desktop, 'package.json'), JSON.stringify({
+    name: 'dsh-profile-desktop',
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', 'dsh-tailnet'] } },
+    dependencies: { 'dsh-tailnet': 'link:D:/plugins/dsh-tailnet' },
+  }))
+  fs.writeFileSync(path.join(desktop, 'cordis.patch.yml'), '- id: agent-default-model\n')
+  fs.writeFileSync(path.join(desktop, 'cordis.yml'), 'plugins: {}\n')
+  return { home, desktop }
+}
+
+test('autoserve: restarts an old bare-web listener with the Desktop-plugin mirror, then reuses it', async (t) => {
+  const { home, desktop } = desktopProfileFixture(t)
+  const baseOptions = {
+    platform: 'win32',
+    env: { DSH_HOME: home, DSH_TAILNET_FIREWALL_PROMPT: '0' },
+    interfaces,
+    resourcesPath: 'C:/app/resources',
+    exists: (candidate) => candidate.replace(/\\/g, '/').endsWith('runtime/cli/bin/dsh.cmd'),
+    probe: async () => true,
+    attempts: 2,
+    intervalMs: 0,
+  }
+  const spawned = []
+  const stopped = []
+  const spawn = (command, options) => {
+    spawned.push({ command, options })
+    const child = new EventEmitter()
+    child.unref = () => {}
+    return child
+  }
+  const first = await ensureZeroTierWeb({
+    ...baseOptions,
+    findListener: () => 123,
+    readCommandLine: () => 'node dsh --profile web --no-open --host 10.70.1.5 --port 3080',
+    stopListener: (pid) => { stopped.push(pid); return true },
+    spawn,
+  })
+  assert.equal(first.started, true)
+  assert.equal(first.ready, true)
+  assert.deepEqual(stopped, [123])
+  assert.equal(spawned.length, 1)
+  assert.equal(spawned[0].command.includes('--profile dsh-tailnet-web --no-open --host 10.70.1.5 --port 3080'), true)
+  const mirrored = JSON.parse(fs.readFileSync(path.join(home, 'profiles', 'dsh-tailnet-web', 'package.json'), 'utf8'))
+  assert.deepEqual(mirrored.dsh.profile.bundles, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+
+  // Same profile and same desktop plugin stack: reuse without another restart.
+  const second = await ensureZeroTierWeb({
+    ...baseOptions,
+    findListener: () => 456,
+    readCommandLine: () => 'node dsh --profile dsh-tailnet-web --no-open --host 10.70.1.5 --port 3080',
+    stopListener: (pid) => { stopped.push(pid); return true },
+    spawn,
+  })
+  assert.equal(second.alreadyServing, true)
+  assert.equal(spawned.length, 1)
+  assert.deepEqual(stopped, [123])
+
+  // Desktop plugin list changed: restart the mirrored listener so it reloads.
+  const pkgPath = path.join(desktop, 'package.json')
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+  pkg.dsh.profile.bundles.push('loop-plugin')
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg))
+  const third = await ensureZeroTierWeb({
+    ...baseOptions,
+    findListener: () => 789,
+    readCommandLine: () => 'node dsh --profile dsh-tailnet-web --no-open --host 10.70.1.5 --port 3080',
+    stopListener: (pid) => { stopped.push(pid); return true },
+    spawn,
+  })
+  assert.equal(third.started, true)
+  assert.deepEqual(stopped, [123, 789])
+  assert.equal(spawned.length, 2)
 })
