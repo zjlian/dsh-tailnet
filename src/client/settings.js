@@ -1369,7 +1369,7 @@ function createTailnetSettings(options) {
 
   function errorText(value) {
     if (value == null || value === '') return '';
-    let text = '';
+    let text;
     if (typeof value === 'string') text = value;
     else if (typeof value.message === 'string') text = value.message;
     else {
@@ -1511,7 +1511,7 @@ function createTailnetSettings(options) {
         errors.push(t('settings.manualHosts.errUrl', { line: lineNo }));
         continue;
       }
-      let parsed = null;
+      let parsed;
       try { parsed = new URL(url); } catch (_) { parsed = null; }
       if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
         errors.push(t('settings.manualHosts.errUrl', { line: lineNo }));
@@ -1565,7 +1565,7 @@ function createTailnetSettings(options) {
     if (typeof c.getState !== 'function') {
       return { status: 'error', state: null, error: t('settings.controllerUnavailable'), refreshedAt: null, settingsOpen: false };
     }
-    let raw = null;
+    let raw;
     try { raw = c.getState(); } catch (error) {
       return { status: 'error', state: null, error: errorText(error) || t('settings.controllerUnavailable'), refreshedAt: null, settingsOpen: false };
     }
@@ -2130,7 +2130,7 @@ function createTailnetSettings(options) {
     }
 
     function copyText(key, text) {
-      let clipboard = null;
+      let clipboard;
       try { clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null; } catch (_) { clipboard = null; }
       if (!clipboard || typeof clipboard.writeText !== 'function') return;
       let request;

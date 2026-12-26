@@ -195,14 +195,22 @@ function createHarness() {
   const source = ['i18n.js', 'icons.js', 'hostview.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
-  const api = new Function('window', 'document', 'CustomEvent', 'MutationObserver', source + '\n;return { createTailnetHostView, tailnetTranslate, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent, FakeMutationObserver)
+  const api = new Function('window', 'document', 'CustomEvent', 'MutationObserver', source + '\n;return { createTailnetHostView, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent, FakeMutationObserver)
+  const translate = (key, vars) => {
+    let text = api.TAILNET_EN[key]
+    if (typeof text !== 'string') text = key
+    if (vars && typeof vars === 'object') {
+      for (const name of Object.keys(vars)) text = text.split('{' + name + '}').join(String(vars[name]))
+    }
+    return text
+  }
   return {
     api,
     body,
     document,
     releases,
-    t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars),
-    createView() { return api.createTailnetHostView({ controller: { t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars) } }) },
+    t: translate,
+    createView() { return api.createTailnetHostView({ controller: { t: translate } }) },
   }
 }
 

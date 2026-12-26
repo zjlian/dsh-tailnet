@@ -1,6 +1,6 @@
 # 复审教训与防回归清单
 
-> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#42）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
+> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#44）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
 
 ## 1. 测试要锁住「真实接线」
 
@@ -51,7 +51,7 @@
 - 合并 main 后要重跑测试并更新计数；PR 标题/正文过时会被要求同步（以最新 head 为准）。
 - 「未验证 / 限制」不是免责口号，要写清楚到底没验证什么、有什么已知边界。
 
-## 8. 当前仍缺的自动化
+## 8. 自动化现状与缺口
 
-- 仓库尚未配置 ESLint（无 devDependencies）；未使用变量/遗留导出、可能的未处理 Promise、`no-floating-promises` 等本可由 lint 提前发现。建议后续单独引入最小规则集，而不是一次性大改。
-- 真实 UAC 点击、真实 Tailscale/ZeroTier Central 账号、macOS/Linux 视觉矩阵等仍不可自动化，继续保留在限制清单。
+- ESLint 已完成最小接入：`eslint.config.js` 使用 `@eslint/js` recommended + `globals`；`npm run lint` 走 Linux CI 的 `test` job。范围是 host/tests/scripts 与构建后的 `client.js`（`src/client/*` 是共享顶层名的拼接片段，不单独 lint）；有意关闭 `no-control-regex`（清洗控制字符的正则），`no-empty` 允许空 catch。首次接入修掉了 22 个发现（未用 helper/变量、无用初值、测试里失效的 Windows 路径转义）。
+- 尚未启用 type-aware 的 `no-floating-promises`；真实 UAC 点击、真实 Tailscale/ZeroTier Central 账号、macOS/Linux 视觉矩阵等仍不可自动化，继续保留在限制清单。

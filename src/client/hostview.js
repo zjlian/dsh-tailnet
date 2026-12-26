@@ -368,7 +368,6 @@ function createTailnetHostView(options) {
       '</div>',
     ].join('\n');
     const q = function (part) { return layer.querySelector('[data-part="' + part + '"]'); };
-    const backBtn = layer.querySelector('[data-dsh-tailnet="back"]');
     q('backLabel').textContent = t('hostview.back');
     q('hostName').textContent = name;
     q('hostName').title = host.dnsName || host.hostName || name;
@@ -520,9 +519,9 @@ function createTailnetHostView(options) {
     try { guestOrigin = new URL(remoteUrl).origin; } catch (_) {}
     const seedGuestHostViewMarker = function () {
       if (ctx.closed || current !== ctx || !ctx.remoteNavStarted || !ctx.webview || !guestOrigin) return;
-      let url = '';
+      let url;
       try { url = ctx.webview.getURL(); } catch (_) { return; }
-      let origin = '';
+      let origin;
       try { origin = new URL(url).origin; } catch (_) { return; }
       if (origin !== guestOrigin) return;
       try {

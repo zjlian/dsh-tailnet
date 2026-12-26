@@ -131,11 +131,13 @@ dsh-tailnet/
 ├─ client.js                 构建产物（node scripts/build-client.mjs 生成，勿手改）
 ├─ test/host/                node --test 单测
 ├─ docs/                     验证记录、截图、复审教训
+├─ eslint.config.js          ESLint 最小规则集（host/tests + 构建后的 client.js）
 ├─ locale/ · icon.svg · cordis.patch.yml
 └─ .github/workflows/publish.yml
 ```
 
 - `npm test` = `node --test test/host/*.test.mjs`；`npm run build` = `node scripts/build-client.mjs`。
+- `npm ci` 安装 lint 依赖；`npm run lint` 跑 ESLint（`src/client/*` 是共享顶层名的拼接片段，改由构建产物 `client.js` 检查）。
 - 复审常见坑与防回归清单：[docs/LESSONS.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/LESSONS.md)。
 - Host 路由：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner）、`GET /__dsh_tailnet/info`（匿名）。
 - 发布：`.github/workflows/publish.yml` 在 push 到 `main` 或手动 `workflow_dispatch` 时运行；版本未发布则经 GitHub OIDC Trusted Publishing 发布 npm，不需要 `NPM_TOKEN`。带 `-` 的版本发到 `next`。
