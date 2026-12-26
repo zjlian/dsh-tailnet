@@ -1,6 +1,6 @@
 {
   "name": "dsh-tailnet",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "My DSH: open other Tailscale or ZeroTier machines' DSH Web UIs inside DSH Desktop, with a native sidebar group, full-content Electron WebView, and a status and settings panel.",
   "type": "module",
   "license": "MIT",
@@ -39,7 +39,7 @@
     "README.md"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": ">=0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {

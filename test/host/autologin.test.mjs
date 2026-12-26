@@ -108,6 +108,48 @@ test('autologin: token endpoint requires consent and serves only a bare token on
   }
 })
 
+test('autologin: token endpoint serves the live Host launch token provider, not a log file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-provider-'))
+  const home = path.join(dir, 'home')
+  fs.mkdirSync(home, { recursive: true })
+  const providerToken = 'P'.repeat(43)
+  let token = providerToken
+  let server = null
+  try {
+    server = await startAutoLoginServer({
+      ip: '127.0.0.1', cidrs: ['10.70.1.0/24'], dshHome: home, env: {},
+      auditLogPath: path.join(dir, 'autologin.log'), logPath: path.join(dir, 'missing.log'),
+      getToken: () => token,
+    })
+    assert.ok(server)
+    writeAutoLoginConsent(home)
+    const rawJson = (path) => new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1', port: AUTO_LOGIN_PORT, path, method: 'GET', agent: false,
+        headers: { host: `127.0.0.1:${AUTO_LOGIN_PORT}`, connection: 'close' },
+      }, (res) => {
+        let body = ''
+        res.on('data', (chunk) => { body += String(chunk) })
+        res.on('end', () => resolve({ status: res.statusCode, body }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+    const served = await rawJson('/__dsh_tailnet/login-token')
+    assert.equal(served.status, 200)
+    assert.deepEqual(JSON.parse(served.body), { v: 1, token: providerToken })
+    token = ''
+    assert.equal((await rawJson('/__dsh_tailnet/login-token')).status, 503)
+    token = 'too-short'
+    assert.equal((await rawJson('/__dsh_tailnet/login-token')).status, 503)
+  } finally {
+    stopAutoLoginServer()
+    if (server) try { server.close() } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+
 test('autologin: token endpoint rejects a foreign Host header (DNS rebinding)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-host-'))
   const log = path.join(dir, 'web.log')

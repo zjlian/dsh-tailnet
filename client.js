@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
       'hostview.loading': 'Loading the remote DSH…',
       'hostview.loginHint': 'If the remote asks you to sign in, do it inside this view. The sign-in is reused for this host’s partition.',
       'hostview.failedTitle': 'Could not load the remote DSH',
-      'hostview.failedHint': 'Make sure the remote runs dsh --profile web behind Tailscale Serve or over a ZeroTier address, and that this device can reach it.',
+      'hostview.failedHint': 'Make sure the remote DSH is online and reachable: on Windows + ZeroTier the plugin exposes this Desktop automatically; or use Tailscale Serve or a manual DSH Web as described in Deployment help.',
       'hostview.errorCode': 'Error {code}',
       'hostview.status.connecting': 'Connecting',
       'hostview.status.loading': 'Loading',
@@ -98,7 +98,7 @@ window.__ModuleLoader__.load({
       'hostview.loading': '正在加载远端 DSH…',
       'hostview.loginHint': '如果远端要求登录，请在这个视图里完成；之后会在此主机分区内复用登录状态。',
       'hostview.failedTitle': '无法加载远端 DSH',
-      'hostview.failedHint': '请确认远端已运行 dsh --profile web，并通过 Tailscale Serve 或 ZeroTier 地址暴露，且当前设备可以访问它。',
+      'hostview.failedHint': '请确认远端 DSH 在线且可达：Windows + ZeroTier 会自动暴露本机 DSH Desktop；也可按「部署帮助」使用 Tailscale Serve 或手动启动 DSH Web。',
       'hostview.errorCode': '错误码 {code}',
       'hostview.status.connecting': '连接中',
       'hostview.status.loading': '加载中',
@@ -620,9 +620,9 @@ window.__ModuleLoader__.load({
       "settings.zerotier.discovery.found": "Central 自动发现：已发现 {count} 台",
       "settings.zerotier.discovery.off": "自动发现已关闭",
         "settings.zerotier.discovery.failed": "Central 自动发现失败：{error}",
-        "settings.zerotier.discovery.notConfigured": "未启用自动发现：设置环境变量 {token} 并重启 DSH；或直接用 ZeroTier IP 添加手动主机（端口 3080）。",
+        "settings.zerotier.discovery.notConfigured": "ZeroTier 网段探测未启用：请在「设置 → 自动发现设备」中开启，或设置 {token} 并重启 DSH；也可用 ZeroTier IP 添加手动主机（端口 3080）。",
         "settings.zerotier.discovery.scanFound": "ZeroTier 网络自动发现：已找到 {count} 台运行 DSH Web 的电脑（端口 3080）。",
-        "settings.zerotier.discovery.scanEmpty": "已自动探测 ZeroTier 网络（端口 3080），暂未发现其他运行 DSH Web 的电脑。请确认另一台电脑已启动 DSH Web；也可设置 {token} 后重启 DSH。",
+        "settings.zerotier.discovery.scanEmpty": "已探测 ZeroTier 网段（端口 3080），暂未发现其他运行 DSH 的电脑。请确认对方也装了插件、加入同一网络并放行 3080；也可设置 {token} 后重启 DSH。",
       "settings.zerotier.centralError.unauthorized": "API token 无效或无权限",
       "settings.zerotier.centralError.http": "HTTP {status}",
       "settings.zerotier.centralError.timeout": "请求超时",
@@ -653,7 +653,7 @@ window.__ModuleLoader__.load({
       "settings.form.unavailableHint": "需要先成功读取一次本机状态，然后重试；已有配置不会受到影响。",
       "settings.section.connection": "连接与发现",
       "settings.autoDiscover.label": "自动发现设备",
-      "settings.autoDiscover.hint": "通过 Tailscale 和 ZeroTier Central 列出可用设备；ZeroTier 自动发现需要配置 ZEROTIER_CENTRAL_TOKEN。",
+      "settings.autoDiscover.hint": "通过 Tailscale、ZeroTier 网段探测（3080）和可选的 ZeroTier Central 列出可用设备。",
       "settings.confirmBeforeOpen.label": "打开远端前确认",
       "settings.confirmBeforeOpen.hint": "点击远端时先显示风险确认；关闭后会直接尝试打开远端 DSH。",
       "settings.showOffline.label": "显示离线主机",
@@ -688,9 +688,19 @@ window.__ModuleLoader__.load({
       "settings.fixErrors": "请先修正标出的问题，再保存。",
 
       "settings.help.title": "部署帮助",
-      "settings.help.intro": "要让本机打开另一台机器上的 DSH，可以在目标机器上启动 DSH Web，并用 Tailscale Serve（HTTPS）或 ZeroTier 地址暴露它。",
+      "settings.help.intro": "两台电脑都装好 dsh-tailnet 后，多数情况不需要手动部署：Windows + ZeroTier 会自动把本机 DSH Desktop 暴露到 ZeroTier 地址的 3080 端口，并发现同一网络里的电脑。下面是自动路径、ZeroTier 手动方式和 Tailscale 三种方式。",
+      "settings.help.quick.heading": "Windows + ZeroTier：自动路径（推荐）",
+      "settings.help.quick.intro": "两台电脑都加入同一 ZeroTier 网络并装好插件；激活约 2 秒后自动生效，不用开终端，也不用记命令。",
+      "settings.help.quick.step1.title": "自动暴露本机 DSH Desktop",
+      "settings.help.quick.step1.body": "插件在 DSH Desktop 进程内启动反向代理：把本机 ZeroTier 地址的 3080 端口转发到当前 Desktop 自己的 DSH Web（不会另起 DSH 进程），远端看到的工作区、会话与 Desktop 窗口实时一致。只在 3080 尚无监听时启动；会替换旧版遗留的 web / dsh-tailnet-web 监听，不会结束无关进程。",
+      "settings.help.quick.step2.title": "按提示放行防火墙，可选允许自动登录",
+      "settings.help.quick.step2.body": "缺少 ZeroTier 网段的 3080 入站规则时，会弹说明窗：确定 → UAC 点是，只放行 ZeroTier 网段的 TCP 3080。若再允许自动登录（授权 → UAC 点是），只在 ZeroTier 地址的 3081 提供当前 Desktop Host 的启动令牌，对端扫描到后直接登录，不再出现登录/配对页。允许 = 信任同一 ZeroTier 网络里的设备（对方无需令牌即获 owner 权限）；点「取消」则回退到 DSH 登录页。",
+      "settings.help.quick.step3.title": "等侧栏刷新，然后打开",
+      "settings.help.quick.step3.body": "插件在 ZeroTier 适配器所在子网（最大 /24）探测 3080 上的 DSH，缓存 2 分钟；默认每 20 秒刷新一次，也可在「概览」点「刷新」。点在线主机 → 确认 → 整屏打开，点「返回本机」退出。找不到时，先确认对方也装了插件并放行 3080，或在「设置 → 手动主机」填 名称 = http://<ZeroTier IP>:3080/。",
+      "settings.help.tailscale.heading": "Tailscale：手动配置 Serve",
+      "settings.help.tailscale.intro": "插件不会自动配置 Tailscale Serve / Funnel，也不会替你登录 Tailscale；下面三步在目标机器和本机手动执行。",
       "settings.help.step1.title": "在目标机器启动 DSH Web",
-      "settings.help.step1.body": "在要作为远端访问的那台机器上运行。把 <host> 换成该机器的 Tailscale DNS 名（例如 my-pc.tailnet-xxxx.ts.net）；如果 Serve 端口不是 8443，请同步修改 --public-url 里的端口。",
+      "settings.help.step1.body": "在要作为远端访问的那台机器上运行。把 <host> 换成该机器的 Tailscale DNS 名（例如 my-pc.tailnet-xxxx.ts.net）；如果 Serve 端口不是 8443，请同步修改 --public-url 里的端口。不要传 --host 0.0.0.0。",
       "settings.help.step2.title": "用 Tailscale Serve 暴露 HTTPS",
       "settings.help.step2.body": "仍在目标机器上运行。Serve 只在 tailnet 内提供 HTTPS，并转发到只监听回环地址的 3080 端口。本插件不会自动执行或修改 Serve 配置。",
       "settings.help.step3.title": "回到本机并刷新",
@@ -701,28 +711,30 @@ window.__ModuleLoader__.load({
       "settings.help.copied": "已复制",
       "settings.help.copyAria": "复制：{label}",
       "settings.help.security.title": "安全注意事项",
-      "settings.help.security.1": "使用 Tailscale 时，DSH 只监听回环地址（127.0.0.1），由 Tailscale Serve 终止 TLS 并转发；不要把 3080 端口直接暴露到局域网或公网。",
-      "settings.help.security.2": "不要启用 Tailscale Funnel。Funnel 会把 DSH 暴露到公网；本插件只需要 tailnet 内的访问。",
-      "settings.help.security.3": "使用 Tailscale 时，只允许自己的账号和设备访问。自动发现只包含当前账号下未打 tag、未共享、未过期的设备；不要添加共享设备或其他账号的设备。",
-      "settings.help.security.4": "打开远端等于获得那台机器的 DSH owner 权限（约等于远程代码执行：可读写文件、执行命令）。请只使用自己的可信设备，并配置严格的网络 ACL（Tailscale ACL / ZeroTier 规则）。",
-      "settings.help.security.5": "不要把带 launch token 的链接粘贴到「手动主机」，也不要截图或分享 token；token 等价于登录凭据。",
-      "settings.help.security.6": "使用 Tailscale Serve 时，修改 Serve 端口后请同时更新 --public-url、tailscale serve --https 与「Serve 端口」设置，三处必须一致。",
-      "settings.help.limits.title": "首版限制",
-      "settings.help.limits.1": "不包含 Tailscale / ZeroTier 的 SSO 自动登录：需要你先在双方机器上登录相应网络，并自行完成 DSH Web 的登录或令牌流程。",
-      "settings.help.limits.2": "不会自动配置 Serve，也不会自动开启或关闭 Funnel；上面两条命令需要手动执行。",
-      "settings.help.limits.3": "自动发现只覆盖当前账号的设备；共享设备、其他账号或非 Tailscale 地址请使用手动主机回退。",
-      "settings.help.limits.4": "整屏内嵌远端 DSH 仅 DSH Desktop 支持；在普通浏览器中会改为在新标签页打开。",
-      "settings.help.zerotier.heading": "或者：用 ZeroTier（不需要 Serve）",
-      "settings.help.zerotier.intro": "如果两台设备都加入了同一个 ZeroTier 网络，可以不用 Serve，直接通过 ZeroTier IP 访问远端 DSH。以下步骤按说明在目标机器或本机执行。",
+      "settings.help.security.1": "打开远端 = 获得那台机器的 DSH owner 权限（可读写文件、执行命令）。只打开自己的可信设备；Tailscale 用 ACL、ZeroTier 用网络规则限制访问。自动发现不是访问控制。",
+      "settings.help.security.2": "不要启用 Tailscale Funnel，也不要把 ZeroTier 的 3080 / 3081 端口转发到局域网或公网。",
+      "settings.help.security.3": "Tailscale：DSH 只监听回环地址（127.0.0.1），由 Tailscale Serve 终止 TLS 并转发。改了 Serve 端口，要同步修改 --public-url、tailscale serve --https 和「Serve 端口」设置。",
+      "settings.help.security.4": "Tailscale 自动发现只覆盖当前账号下未打 tag、未共享、未过期的设备；共享设备或其他账号的设备请用「手动主机」。",
+      "settings.help.security.5": "ZeroTier：手动部署时只绑定目标机器的 ZeroTier IP（不要 0.0.0.0），并用 ZeroTier ACL 收紧成员。ZeroTier 隧道内是 HTTP 而不是 HTTPS，请只在可信网络内使用。",
+      "settings.help.security.6": "自动登录 = 信任同一 ZeroTier 网段的设备：明确授权后，才在 ZeroTier 地址的 3081 提供当前 Desktop Host 的启动令牌（默认只允许 ZeroTier 子网与回环，可用 DSH_TAILNET_AUTO_LOGIN_ALLOW 替换）。token 不写入日志、配置或状态；DSH_TAILNET_AUTO_LOGIN=0 可关闭。",
+      "settings.help.security.7": "不要把带 token 的链接粘贴进「手动主机」，也不要截图或分享 token；token 等价于登录凭据。确认弹窗里的 token 显示为 ***。",
+      "settings.help.security.8": "DSH 自身的登录认证仍然生效；?dshHostView=1、window.name、sessionStorage 只是隐藏远端 host UI 的标记，不是认证。WebView 的安全基线（独立分区、无 Node 集成、context isolation、拒绝权限请求/下载）由 DSH Desktop 桥提供。",
+      "settings.help.limits.title": "说明与限制",
+      "settings.help.limits.1": "整屏内嵌仅 DSH Desktop 支持；普通浏览器中会改为在新标签页打开（需允许弹窗）。",
+      "settings.help.limits.2": "不自动安装或登录 Tailscale / ZeroTier，不自动配置 Tailscale Serve / Funnel，也不会自动修改对方的网络 ACL。",
+      "settings.help.limits.3": "Windows + ZeroTier 的自动暴露、防火墙引导与自动登录目前只在 Windows 生效；macOS / Linux 请按手动命令部署。相关开关：DSH_TAILNET_AUTOSERVE=0、DSH_TAILNET_FIREWALL_PROMPT=0、DSH_TAILNET_AUTO_LOGIN=0、DSH_TAILNET_AUTO_LOGIN_PROMPT=0。",
+      "settings.help.limits.4": "自动发现只覆盖同一 Tailscale 账号的设备，以及同一 ZeroTier 子网里 3080 上的 DSH（最大 /24）；共享设备、其他账号或其他端口请用「手动主机」。",
+      "settings.help.limits.5": "ZeroTier Central 发现是可选的：设置 ZEROTIER_CENTRAL_TOKEN 并重启 DSH 后才会查询；不设置时仍会做 ZeroTier 网段探测。真实 Tailscale 账号/Serve/TLS 与 ZeroTier Central 未在本仓库真机验证。",
+      "settings.help.limits.6": "远端文件读取权限由远端 DSH / OS 决定。侧栏 rail 收起时「我的 DSH」分组会隐藏，仅保留底部的设置入口。",
+      "settings.help.limits.7": "依赖 DSH 的侧栏 DOM 与 Desktop 内部 WebView 桥（不是公开稳定 API）。插件会持续跟进后续 DSH 版本；DSH 升级后也请留意验证记录。",
+      "settings.help.limits.8": "更多环境变量与安全边界见 README。",
+      "settings.help.zerotier.heading": "ZeroTier 手动方式（非 Windows，或关闭了自动暴露）",
+      "settings.help.zerotier.intro": "自动暴露、防火墙引导与自动登录只在 Windows 生效。其他系统，或想自己监听 3080 时，在目标机器和本机按下面两步操作。",
       "settings.help.zerotier.step1.title": "在目标机器上绑定 ZeroTier IP 启动 DSH Web",
-      "settings.help.zerotier.step1.body": "把 <ZEROTIER-IP> 换成目标机器的 ZeroTier IP（可在它的插件概览里查看，或运行 zerotier-cli listnetworks）。只绑定这个 ZeroTier IP，不要用 0.0.0.0——DSH 会拒绝通配地址；并在 Windows 防火墙 / ZeroTier ACL 中允许 TCP 3080。",
+      "settings.help.zerotier.step1.body": "把 <ZEROTIER-IP> 换成目标机器的 ZeroTier IP（可在它的插件概览里查看，或运行 zerotier-cli listnetworks）。只绑定这个 ZeroTier IP，不要用 0.0.0.0——DSH 会拒绝通配地址；并在 Windows 防火墙 / ZeroTier ACL 中允许 TCP 3080。想关闭 Windows 自动暴露可设 DSH_TAILNET_AUTOSERVE=0。",
       "settings.help.zerotier.command.label": "ZeroTier DSH Web 命令",
-      "settings.help.zerotier.step2.title": "在本机连接",
-      "settings.help.zerotier.step2.body": "在本机添加手动主机：名称 = http://<ZEROTIER-IP>:3080/。也可以选择设置环境变量 ZEROTIER_CENTRAL_TOKEN（ZeroTier Central API token）并重启 DSH，这样有 IPv4 地址的授权成员会被自动发现（端口 3080）。ZeroTier 没有 Tailscale Serve/TLS 等价物：流量只走 ZeroTier 的加密隧道，不要转发到局域网或公网。",
-      "settings.help.security.7": "使用 ZeroTier 时只绑定目标机器的 ZeroTier IP，不要绑定 0.0.0.0，并用 ZeroTier ACL 只允许可信成员访问；不要把 3080 端口转发到局域网或公网。",
-      "settings.help.security.8": "ZeroTier 没有 Tailscale Serve/TLS 等价物：DSH 在 ZeroTier 加密隧道内以 HTTP 提供服务，流量不会离开隧道，但也不是 HTTPS；请只在可信的 ZeroTier 网络内使用。",
-      "settings.help.limits.5": "ZeroTier 自动发现是可选的：需要设置 ZEROTIER_CENTRAL_TOKEN（ZeroTier Central API token）并重启 DSH；未配置时请用 ZeroTier IP 添加手动主机。",
-      "settings.help.limits.6": "ZeroTier 自动发现的主机固定使用 3080 端口；其他端口请通过「设置 → 手动主机」添加。"
+      "settings.help.zerotier.step2.title": "在本机发现或连接",
+      "settings.help.zerotier.step2.body": "同一 ZeroTier 网络里 3080 上的 DSH 会被自动探测并列出（自动发现开启且未设 ZEROTIER_SCAN=0 时）。也可以在「设置 → 手动主机」填 名称 = http://<ZEROTIER-IP>:3080/。需要按成员发现其他子网时，设置环境变量 ZEROTIER_CENTRAL_TOKEN（ZeroTier Central API token）并重启 DSH。ZeroTier 下流量只走加密隧道，但不是 HTTPS，不要转发到局域网或公网。"
     };
 
     const TAILNET_SETTINGS_EN = {
@@ -834,9 +846,9 @@ window.__ModuleLoader__.load({
       "settings.zerotier.discovery.found": "Central discovery: {count} found",
       "settings.zerotier.discovery.off": "Automatic discovery is off",
         "settings.zerotier.discovery.failed": "Central discovery failed: {error}",
-        "settings.zerotier.discovery.notConfigured": "Automatic discovery is not enabled: set the {token} environment variable and restart DSH, or add manual hosts using the ZeroTier IP on port 3080.",
+        "settings.zerotier.discovery.notConfigured": "ZeroTier subnet probing is off. Turn on Auto-discover devices in Settings, or set {token} and restart DSH; you can also add a manual host using the ZeroTier IP on port 3080.",
         "settings.zerotier.discovery.scanFound": "ZeroTier network discovery: {count} computer(s) running DSH Web found (port 3080).",
-        "settings.zerotier.discovery.scanEmpty": "Scanned the ZeroTier network on port 3080 but found no other computer running DSH Web. Make sure DSH Web is running on the other computer, or set {token} and restart DSH.",
+        "settings.zerotier.discovery.scanEmpty": "Scanned the ZeroTier subnet on port 3080 but found no other computer running DSH. Make sure the other computer installed the plugin, joined the same network and allows port 3080; or set {token} and restart DSH.",
       "settings.zerotier.centralError.unauthorized": "invalid API token or insufficient permissions",
       "settings.zerotier.centralError.http": "HTTP {status}",
       "settings.zerotier.centralError.timeout": "request timed out",
@@ -867,7 +879,7 @@ window.__ModuleLoader__.load({
       "settings.form.unavailableHint": "Load the local status successfully first, then try again. Your existing configuration is not affected.",
       "settings.section.connection": "Connection & discovery",
       "settings.autoDiscover.label": "Auto-discover devices",
-      "settings.autoDiscover.hint": "List devices through Tailscale and ZeroTier Central; ZeroTier auto-discovery requires ZEROTIER_CENTRAL_TOKEN.",
+      "settings.autoDiscover.hint": "List devices through Tailscale, ZeroTier subnet probing (port 3080), and optional ZeroTier Central.",
       "settings.confirmBeforeOpen.label": "Confirm before opening a remote",
       "settings.confirmBeforeOpen.hint": "Show a risk confirmation when a remote is clicked; when off, remote DSH opens more directly.",
       "settings.showOffline.label": "Show offline hosts",
@@ -902,9 +914,19 @@ window.__ModuleLoader__.load({
       "settings.fixErrors": "Fix the highlighted issues before saving.",
 
       "settings.help.title": "Deployment help",
-      "settings.help.intro": "To open another machine's DSH from this computer, start DSH Web on the target machine and expose it with Tailscale Serve (HTTPS) or a ZeroTier address.",
+      "settings.help.intro": "Once dsh-tailnet is installed on both computers, most setups need no manual deployment: on Windows + ZeroTier the plugin exposes this DSH Desktop on port 3080 of its ZeroTier address and discovers other computers on the same network. Below are the automatic path, the manual ZeroTier path, and Tailscale.",
+      "settings.help.quick.heading": "Windows + ZeroTier: automatic path (recommended)",
+      "settings.help.quick.intro": "Both computers join the same ZeroTier network and install the plugin. It takes effect about 2 seconds after activation — no terminal and no commands to remember.",
+      "settings.help.quick.step1.title": "Expose this DSH Desktop automatically",
+      "settings.help.quick.step1.body": "Inside the DSH Desktop process the plugin starts a reverse proxy from this computer's ZeroTier address on port 3080 to the current Desktop's own DSH Web (no second DSH process). Workspaces and sessions match the Desktop window live. It starts only when nothing listens on 3080; it replaces legacy web / dsh-tailnet-web listeners left by older versions and never ends unrelated processes.",
+      "settings.help.quick.step2.title": "Allow the firewall prompt, optionally enable auto-login",
+      "settings.help.quick.step2.body": "When the ZeroTier subnet's inbound rule for 3080 is missing, a dialog appears: OK → Yes in UAC allows only the ZeroTier subnet's TCP 3080. If you also allow auto-login (consent → Yes in UAC), port 3081 on the ZeroTier address serves only this Desktop Host's launch token, so peers that find it sign in directly without the login/pairing page. Allowing this trusts devices on that ZeroTier network (they gain owner access without a token); choose Cancel to fall back to DSH's own login page.",
+      "settings.help.quick.step3.title": "Wait for the sidebar to refresh, then open",
+      "settings.help.quick.step3.body": "The plugin probes port 3080 for DSH inside the ZeroTier adapter's subnet (up to /24) and caches results for 2 minutes; by default it refreshes every 20 seconds, or press Refresh in Overview. Click an online host → confirm → open full-screen; use Back to this computer to leave. If nothing appears, confirm the other computer installed the plugin and allows 3080, or add Name = http://<ZeroTier IP>:3080/ under Settings → Manual hosts.",
+      "settings.help.tailscale.heading": "Tailscale: configure Serve manually",
+      "settings.help.tailscale.intro": "The plugin never configures Tailscale Serve or Funnel itself, and never signs in to Tailscale for you; run the three steps below on the target computer and this computer.",
       "settings.help.step1.title": "Start DSH Web on the target machine",
-      "settings.help.step1.body": "Run this on the machine you want to reach as a remote. Replace <host> with that machine's Tailscale DNS name (for example my-pc.tailnet-xxxx.ts.net); if the Serve port is not 8443, change the port in --public-url too.",
+      "settings.help.step1.body": "Run this on the machine you want to reach as a remote. Replace <host> with that machine's Tailscale DNS name (for example my-pc.tailnet-xxxx.ts.net); if the Serve port is not 8443, change the port in --public-url too. Do not pass --host 0.0.0.0.",
       "settings.help.step2.title": "Expose HTTPS with Tailscale Serve",
       "settings.help.step2.body": "Run this on the target machine as well. Serve provides HTTPS inside the tailnet and forwards to port 3080 on loopback. This plugin never runs or edits Serve for you.",
       "settings.help.step3.title": "Back on this computer, refresh",
@@ -915,28 +937,30 @@ window.__ModuleLoader__.load({
       "settings.help.copied": "Copied",
       "settings.help.copyAria": "Copy: {label}",
       "settings.help.security.title": "Security notes",
-      "settings.help.security.1": "With Tailscale, DSH listens on loopback only (127.0.0.1) and Tailscale Serve terminates TLS and forwards to it. Never expose port 3080 directly to the LAN or the public internet.",
-      "settings.help.security.2": "Do not enable Tailscale Funnel. Funnel exposes DSH to the public internet; this plugin only needs access inside your tailnet.",
-      "settings.help.security.3": "With Tailscale, only your own account and devices are allowed. Auto-discovery includes only untagged, unshared, unexpired devices on the current account; do not add shared devices or devices from other accounts.",
-      "settings.help.security.4": "Opening a remote grants its DSH owner permissions — effectively remote code execution with file access and command execution. Use only your own trusted devices and keep a strict network ACL (Tailscale ACL / ZeroTier rules).",
-      "settings.help.security.5": "Never paste links containing a launch token into Manual hosts, and do not screenshot or share tokens; a token is a sign-in credential.",
-      "settings.help.security.6": "When using Tailscale Serve, if you change the Serve port, update --public-url, tailscale serve --https and the Serve port setting together; all three must match.",
-      "settings.help.limits.title": "First-version limitations",
-      "settings.help.limits.1": "Tailscale/ZeroTier SSO automatic sign-in is not included: sign in to the network on both machines yourself and complete DSH Web's own sign-in or token flow.",
-      "settings.help.limits.2": "Serve is not configured automatically, and Funnel is never enabled or disabled for you; run the two commands above manually.",
-      "settings.help.limits.3": "Auto-discovery covers only devices on the current account. Use manual hosts as a fallback for shared devices, other accounts or non-Tailscale addresses.",
-      "settings.help.limits.4": "The full-screen embedded remote DSH is Desktop-only; in a normal browser the remote opens in a new tab instead.",
-      "settings.help.zerotier.heading": "Or: use ZeroTier (no Serve)",
-      "settings.help.zerotier.intro": "If both machines have joined the same ZeroTier network, you can skip Serve and reach the remote DSH over its ZeroTier IP. Follow the steps below on the target machine and on this computer as noted.",
+      "settings.help.security.1": "Opening a remote grants that machine's DSH owner permissions — file access and command execution. Open only trusted computers of your own; restrict access with Tailscale ACLs or ZeroTier network rules. Auto-discovery is not access control.",
+      "settings.help.security.2": "Do not enable Tailscale Funnel, and do not port-forward ZeroTier's 3080 / 3081 to the LAN or the public internet.",
+      "settings.help.security.3": "Tailscale: DSH listens on loopback only (127.0.0.1); Tailscale Serve terminates TLS and forwards to it. If you change the Serve port, update --public-url, tailscale serve --https and the Serve port setting together.",
+      "settings.help.security.4": "Tailscale auto-discovery covers only untagged, unshared, unexpired devices on the current account. Use Manual hosts for shared devices or other accounts.",
+      "settings.help.security.5": "ZeroTier: in the manual path bind only the target's ZeroTier IP (never 0.0.0.0) and restrict members with ZeroTier ACLs. Inside the ZeroTier tunnel it is HTTP, not HTTPS — use it only on a trusted network.",
+      "settings.help.security.6": "Auto-login = trusting devices on the same ZeroTier subnet: only after explicit consent does port 3081 on the ZeroTier address serve this Desktop Host's launch token (by default only the ZeroTier subnet and loopback; override with DSH_TAILNET_AUTO_LOGIN_ALLOW). The token is not written to logs, configuration or state; set DSH_TAILNET_AUTO_LOGIN=0 to disable.",
+      "settings.help.security.7": "Never paste links containing a token into Manual hosts, and do not screenshot or share tokens; a token is a sign-in credential. The confirmation dialog shows tokens as ***.",
+      "settings.help.security.8": "DSH's own sign-in still applies; ?dshHostView=1, window.name and sessionStorage only hide the remote host UI and are not authentication. The WebView security baseline (separate partition, no Node integration, context isolation, denied permission requests/downloads) comes from the DSH Desktop bridge.",
+      "settings.help.limits.title": "Notes and limits",
+      "settings.help.limits.1": "The full-screen embedded view requires DSH Desktop; in a normal browser the remote opens in a new tab instead (allow pop-ups).",
+      "settings.help.limits.2": "Tailscale / ZeroTier are not installed or signed in for you, Tailscale Serve / Funnel is not configured for you, and network ACLs are never changed automatically.",
+      "settings.help.limits.3": "Windows + ZeroTier auto-expose, firewall onboarding and auto-login currently work on Windows only; on macOS / Linux follow the manual commands above. Switches: DSH_TAILNET_AUTOSERVE=0, DSH_TAILNET_FIREWALL_PROMPT=0, DSH_TAILNET_AUTO_LOGIN=0, DSH_TAILNET_AUTO_LOGIN_PROMPT=0.",
+      "settings.help.limits.4": "Auto-discovery covers only devices on the current Tailscale account, and DSH on port 3080 inside the same ZeroTier subnet (up to /24); use Manual hosts for shared devices, other accounts, or other ports.",
+      "settings.help.limits.5": "ZeroTier Central discovery is optional: it queries only after ZEROTIER_CENTRAL_TOKEN is set and DSH is restarted; without it, ZeroTier subnet probing still runs. A real Tailscale account / Serve / TLS and ZeroTier Central have not been verified on real hardware in this repository.",
+      "settings.help.limits.6": "Remote file read permissions are decided by the remote DSH / OS. The My DSH group is hidden when the sidebar rail is collapsed; the bottom settings entry remains.",
+      "settings.help.limits.7": "Relies on DSH's sidebar DOM and the Desktop internal WebView bridge (not stable public APIs). The plugin keeps following newer DSH versions; check the verification notes after DSH upgrades.",
+      "settings.help.limits.8": "See README for more environment variables and security boundaries.",
+      "settings.help.zerotier.heading": "ZeroTier: manual path (non-Windows, or auto-expose turned off)",
+      "settings.help.zerotier.intro": "Auto-expose, the firewall prompt and auto-login currently work on Windows only. On other systems, or if you want to listen on 3080 yourself, follow these two steps on the target computer and this computer.",
       "settings.help.zerotier.step1.title": "Start DSH Web bound to the ZeroTier IP on the target",
-      "settings.help.zerotier.step1.body": "Replace <ZEROTIER-IP> with the target's ZeroTier IP (shown in its plugin overview, or run zerotier-cli listnetworks). Bind only that ZeroTier IP — never 0.0.0.0, because DSH rejects wildcard addresses — and allow TCP 3080 in Windows Firewall / ZeroTier ACLs.",
+      "settings.help.zerotier.step1.body": "Replace <ZEROTIER-IP> with the target's ZeroTier IP (shown in its plugin overview, or run zerotier-cli listnetworks). Bind only that ZeroTier IP — never 0.0.0.0, because DSH rejects wildcard addresses — and allow TCP 3080 in Windows Firewall / ZeroTier ACLs. Set DSH_TAILNET_AUTOSERVE=0 to turn off automatic exposure on Windows.",
       "settings.help.zerotier.command.label": "ZeroTier DSH Web command",
-      "settings.help.zerotier.step2.title": "Connect from this computer",
-      "settings.help.zerotier.step2.body": "On this computer add a manual host: Name = http://<ZEROTIER-IP>:3080/. Optionally set the ZEROTIER_CENTRAL_TOKEN environment variable (ZeroTier Central API token) and restart DSH so authorized members with IPv4 assignments are discovered automatically on port 3080. ZeroTier has no Tailscale Serve/TLS equivalent: traffic stays inside ZeroTier's encrypted tunnel — never port-forward 3080 to the LAN or public internet.",
-      "settings.help.security.7": "With ZeroTier, bind only the target's ZeroTier IP (never 0.0.0.0) and restrict access with ZeroTier ACLs to trusted members; do not port-forward 3080 to the LAN or public internet.",
-      "settings.help.security.8": "ZeroTier has no Tailscale Serve/TLS equivalent: DSH is served as plain HTTP inside the ZeroTier encrypted tunnel; traffic stays in the tunnel but is not HTTPS, so use it only on a trusted ZeroTier network.",
-      "settings.help.limits.5": "ZeroTier auto-discovery is optional: it requires the ZEROTIER_CENTRAL_TOKEN environment variable (ZeroTier Central API token) and a DSH restart; without it, add manual hosts with the ZeroTier IP.",
-      "settings.help.limits.6": "Auto-discovered ZeroTier hosts always use port 3080; add other ports under Settings → Manual hosts."
+      "settings.help.zerotier.step2.title": "Discover or connect from this computer",
+      "settings.help.zerotier.step2.body": "DSH on port 3080 within the same ZeroTier network is probed and listed automatically (when auto-discovery is on and ZEROTIER_SCAN is not 0). You can also add Name = http://<ZEROTIER-IP>:3080/ under Settings → Manual hosts. To discover members on other subnets, set the ZEROTIER_CENTRAL_TOKEN environment variable (a ZeroTier Central API token) and restart DSH. ZeroTier traffic stays inside its encrypted tunnel but is not HTTPS; never forward it to the LAN or the public internet."
     };
 
     /* When the concatenated bundle already provides the shared dictionaries, add
@@ -3356,22 +3380,35 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function helpSubhead(section, headingKey, introKey) {
+          return h('div', { className: 'tn-helpSubhead', key: section + '-head', 'data-section': section },
+            h('h3', { className: 'tn-helpSubheadTitle' }, t(headingKey)),
+            h('p', { className: 'tn-helpSubheadText' }, t(introKey))
+          );
+        }
+
         function renderHelp() {
           const children = [];
-          const ztSnippets = ['<ZEROTIER-IP>', 'ZEROTIER_CENTRAL_TOKEN', 'zerotier-cli listnetworks', '0.0.0.0', 'http://<ZEROTIER-IP>:3080/', 'http://<ZEROTIER-IP>:3080', 'TCP 3080'];
+          const quickSnippets = ['web / dsh-tailnet-web', 'TCP 3080', '3081', '/24', 'http://<ZeroTier IP>:3080/', 'owner', 'DSH Desktop'];
+          const ztSnippets = ['<ZEROTIER-IP>', 'ZEROTIER_CENTRAL_TOKEN', 'zerotier-cli listnetworks', '0.0.0.0', 'http://<ZEROTIER-IP>:3080/', 'http://<ZEROTIER-IP>:3080', 'TCP 3080', 'ZEROTIER_SCAN=0', 'DSH_TAILNET_AUTOSERVE=0'];
           children.push(pageHead('settings.help.title', 'settings.help.intro'));
-          children.push(stepCard(1, 'settings.help.step1.title', 'settings.help.step1.body', 'terminal', 'dsh', 'settings.help.dsh.label', TAILNET_SETTINGS_DSH_COMMAND));
-          children.push(stepCard(2, 'settings.help.step2.title', 'settings.help.step2.body', 'server', 'serve', 'settings.help.serve.label', TAILNET_SETTINGS_SERVE_COMMAND));
-          children.push(stepCard(3, 'settings.help.step3.title', 'settings.help.step3.body', 'laptop', null, null, null));
-          children.push(h('div', { className: 'tn-helpSubhead', key: 'zt-head', 'data-section': 'zerotier' },
-            h('h3', { className: 'tn-helpSubheadTitle' }, t('settings.help.zerotier.heading')),
-            h('p', { className: 'tn-helpSubheadText' }, t('settings.help.zerotier.intro'))
-          ));
+          children.push(helpSubhead('quick', 'settings.help.quick.heading', 'settings.help.quick.intro'));
+          children.push(stepCard(1, 'settings.help.quick.step1.title', 'settings.help.quick.step1.body', 'server',
+            null, null, null, 'quick-step-1', quickSnippets));
+          children.push(stepCard(2, 'settings.help.quick.step2.title', 'settings.help.quick.step2.body', 'shield',
+            null, null, null, 'quick-step-2', quickSnippets));
+          children.push(stepCard(3, 'settings.help.quick.step3.title', 'settings.help.quick.step3.body', 'laptop',
+            null, null, null, 'quick-step-3', quickSnippets));
+          children.push(helpSubhead('zerotier', 'settings.help.zerotier.heading', 'settings.help.zerotier.intro'));
           children.push(stepCard(1, 'settings.help.zerotier.step1.title', 'settings.help.zerotier.step1.body', 'network',
             TAILNET_SETTINGS_ZEROTIER_COPY_KEY, 'settings.help.zerotier.command.label', TAILNET_SETTINGS_ZEROTIER_COMMAND,
             'zerotier-step-1', ztSnippets));
           children.push(stepCard(2, 'settings.help.zerotier.step2.title', 'settings.help.zerotier.step2.body', 'laptop',
             null, null, null, 'zerotier-step-2', ztSnippets));
+          children.push(helpSubhead('tailscale', 'settings.help.tailscale.heading', 'settings.help.tailscale.intro'));
+          children.push(stepCard(1, 'settings.help.step1.title', 'settings.help.step1.body', 'terminal', 'dsh', 'settings.help.dsh.label', TAILNET_SETTINGS_DSH_COMMAND));
+          children.push(stepCard(2, 'settings.help.step2.title', 'settings.help.step2.body', 'server', 'serve', 'settings.help.serve.label', TAILNET_SETTINGS_SERVE_COMMAND));
+          children.push(stepCard(3, 'settings.help.step3.title', 'settings.help.step3.body', 'laptop', null, null, null));
           children.push(calloutCard('warn', 'shield', 'settings.help.security.title', [
             'settings.help.security.1', 'settings.help.security.2', 'settings.help.security.3',
             'settings.help.security.4', 'settings.help.security.5', 'settings.help.security.6',
@@ -3379,7 +3416,7 @@ window.__ModuleLoader__.load({
           ], 'security'));
           children.push(calloutCard('info', 'info', 'settings.help.limits.title', [
             'settings.help.limits.1', 'settings.help.limits.2', 'settings.help.limits.3', 'settings.help.limits.4',
-            'settings.help.limits.5', 'settings.help.limits.6',
+            'settings.help.limits.5', 'settings.help.limits.6', 'settings.help.limits.7', 'settings.help.limits.8',
           ], 'limits'));
           return children;
         }

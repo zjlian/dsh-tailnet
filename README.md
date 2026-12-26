@@ -6,11 +6,11 @@
 
 ![我的 DSH 侧栏分组](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/sidebar-group.png)
 
-面向 **DSH Desktop `0.3.0-rc.4`**。版本见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
+为 **DSH Desktop** 持续适配：插件会跟进 DSH 后续版本，当前已在 `0.3.0-rc.5` 实测。插件版本与最低支持范围见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
 
 ## 环境要求
 
-DSH Desktop `0.3.0-rc.4`（整屏内嵌只在 Desktop 可用）。Tailscale / ZeroTier 可选，都没有时仍可用「手动主机」。
+DSH Desktop（整屏内嵌只在 Desktop 可用）。[package.json](package.json) 的 `engines.dsh` 只设最低版本、不设上限，以便 DSH 发布新版本后继续适配；当前已实测 `0.3.0-rc.5`。Tailscale / ZeroTier 可选，都没有时仍可用「手动主机」。
 
 ## 安装
 
@@ -28,7 +28,7 @@ dsh plugin --profile desktop add dsh-tailnet
 ## 快速上手
 
 1. 两台电脑都装插件，并加入同一 **ZeroTier** 网络（或登录同一 **Tailscale** 账号）。
-2. **Windows + ZeroTier 零配置**：约 2 秒后插件会自己启动本机 DSH Web（ZeroTier 地址 `3080`），并按提示引导放行防火墙（确定 → UAC 是）。再点一次「允许」→ UAC 是，即可免配对自动登录（可选，每台各自授权一次）。
+2. **Windows + ZeroTier 零配置**：约 2 秒后插件会在本机 ZeroTier 地址的 `3080` 端口代理出当前 Desktop 自己的 DSH Web（同一个 Host，工作区/会话与 Desktop 窗口实时一致），并按提示引导放行防火墙（确定 → UAC 是）。再点一次「允许」→ UAC 是，即可免配对自动登录（可选，每台各自授权一次）。
 3. 等侧栏刷新（默认 20 秒；也可在设置里点「刷新」），会出现其他电脑。
 4. 点在线远端 → 确认 → 整屏打开。未授权自动登录时，用远端 DSH 的登录页/令牌登录一次即可。
 5. 点 **「返回本机」** 退出。
@@ -40,9 +40,9 @@ dsh plugin --profile desktop add dsh-tailnet
 Windows 上装好插件并加入网络后基本零配置：
 
 - **自动发现**：只在 ZeroTier 适配器所在子网（最大 `/24`）探测 `3080` 上的 DSH 登录页，最多 254 个地址，缓存 2 分钟；不碰普通网卡/局域网。
-- **自动启动本机 DSH Web**：若本机 ZeroTier 地址 `3080` 没在监听，用 Desktop 自带 CLI 启动镜像 profile `dsh-tailnet-web`（继承 Desktop 插件，排除 `desktop-host` 和 `dsh-tailnet` 自身）；已有监听则复用（旧的 `--profile web` 监听或非本次激活拥有的遗留镜像监听会被重启接管）。插件退出/更新/重载时，会停掉自己启动的进程。
+- **暴露本机 DSH Web（进程内反向代理）**：若本机 ZeroTier 地址 `3080` 没在监听，插件在 Desktop 进程内启动反向代理，把 ZeroTier 地址 `3080` 转发到 Desktop 自己的 DSH WebServer（回环端口）。远端打开的就是本机当前这个 Host，工作区/会话列表与 Desktop 窗口实时一致；不再另起共享 `DSH_HOME` 的 Web 进程。代理只接受 `Host` 为本机 ZeroTier 地址的请求，把同源 `Host`/`Origin` 统一重写到固定回环 authority（`127.0.0.1:3080`）后交给 DSH 自己的 Host/Origin 栅栏校验；跨源 `Origin` 与 `Sec-Fetch-*` 原样透传。若 `3080` 被旧版自动启动的 `--profile web` 或 `--profile dsh-tailnet-web` 进程占用，会停掉该遗留监听并改用代理；无关进程不会被结束。插件退出/更新/重载时关闭代理。
 - **防火墙引导**：检测到 `3080` 在 ZeroTier 地址监听且缺入站规则时，弹说明窗 → UAC → 只放行 ZeroTier 网段的 TCP 3080。
-- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 DSH Web 启动令牌，且默认只给 ZeroTier 网段与回环地址（可用 `DSH_TAILNET_AUTO_LOGIN_ALLOW` 覆盖为指定 IPv4/CIDR）；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
+- **自动登录（可选）**：本机允许后，只在 ZeroTier 地址的 `3081` 上提供当前 Desktop Host 的启动令牌（取自 DSH `webserver/entry-url`），且默认只给 ZeroTier 网段与回环地址（可用 `DSH_TAILNET_AUTO_LOGIN_ALLOW` 覆盖为指定 IPv4/CIDR）；对端扫描时拿到 token 后直接登录。**允许 = 信任同一 ZeroTier 网络里的设备**（对方无需令牌即获 owner 权限）。不授权就回退到 DSH 登录页。
 - **手动主机**：设置 → 手动主机，每行 `名称 = URL`，支持任意 http(s) 端口/路径。适合非 3080、HTTPS 或不同子网。
 - **ZeroTier Central（可选）**：启动 DSH Desktop 前设置 `ZEROTIER_CENTRAL_TOKEN`（只读成员即可），重启后自动发现已授权且有 IPv4 的成员（最多 5 个网络）。未真机验证。
 
@@ -91,7 +91,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - 打开远端 = 那台机器的 DSH owner 权限。只打开可信设备，用 Tailscale ACL / ZeroTier 网络规则限制访问。
 - 不要 Funnel；不要把 ZeroTier 的 3080 / 3081 暴露到公网或转发。
 - DSH 自身的登录认证仍然生效；`?dshHostView=1`、`window.name`、`sessionStorage` 只是隐藏 UI 的标记，不是认证。
-- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 只在 `%TEMP%\dsh-tailnet-web.log`、授权后的 3081 响应、owner-only state 中；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，默认只接受 ZeroTier 子网与回环来源（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。`DSH_TAILNET_AUTO_LOGIN_ALLOW=10.70.1.22,10.70.2.0/24` 会用该 IPv4/CIDR 列表**替换**默认子网范围（不是取交集；只应填 ZeroTier 内地址；回环 `127.0.0.1`/`::1` 始终允许）；未设置/空串/纯空白沿用默认子网，设置但无合法项则拒绝所有非回环来源。发放记录在 `%TEMP%\dsh-tailnet-autologin.log`，含 ISO 时间与 `token served to <IP>`（不含 token）。
+- 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 由 DSH Desktop Host 自身发布（`webserver/entry-url`），插件不把它写入日志、配置或状态；确认弹窗显示为 `***`。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，默认只接受 ZeroTier 子网与回环来源（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。`DSH_TAILNET_AUTO_LOGIN_ALLOW=10.70.1.22,10.70.2.0/24` 会用该 IPv4/CIDR 列表**替换**默认子网范围（不是取交集；只应填 ZeroTier 内地址；回环 `127.0.0.1`/`::1` 始终允许）；未设置/空串/纯空白沿用默认子网，设置但无合法项则拒绝所有非回环来源。发放记录在 `%TEMP%\dsh-tailnet-autologin.log`，含 ISO 时间与 `token served to <IP>`（不含 token）。
 - `ZEROTIER_CENTRAL_TOKEN` 只从环境变量读取，不写入配置、状态或日志。
 - WebView 安全基线由 DSH Desktop 桥提供：独立分区、无 Node 集成、context isolation、拒绝权限请求/下载、限制主框架导航。插件只注入一个同源 `sessionStorage` 标记。
 - 手动主机可指向任意 http(s) 地址，插件无法验证对方是 DSH；不要粘贴带 token 的链接。
@@ -101,11 +101,11 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 
 - 整屏内嵌仅 DSH Desktop；普通 DSH Web 会回退为新标签页（需要允许弹窗）。
 - 不自动安装/登录 Tailscale、ZeroTier，不自动配置 Tailscale Serve/Funnel。
-- 真实 Tailscale 账号/Serve/TLS 与 ZeroTier Central 未真机验证；真实 ZeroTier 跨机（自动发现、自动启动、防火墙 UAC、双向免登录）已实测。
+- 真实 Tailscale 账号/Serve/TLS 与 ZeroTier Central 未真机验证；真实 ZeroTier 跨机（自动发现、自动暴露、防火墙 UAC、双向免登录）已实测。
 - macOS/Linux 的路径探测未真机验证。
 - 已知小问题：加载失败卡无重试（保持唯一「返回本机」按钮）；侧栏 rail 收起时分组隐藏，仅保留底部设置入口。
 - 远端文件读取权限由远端 DSH / OS 决定，不是插件转发。
-- 依赖 DSH `0.3.0-rc.4` 的侧栏 DOM 与 Desktop 内部 WebView 桥，升级 DSH 后请回归。
+- 依赖 DSH 的侧栏 DOM 与 Desktop 内部 WebView 桥（不是公开稳定 API），DSH 升级后请留意回归；插件也会持续跟进后续 DSH 版本。
 - 更多边界与验证证据见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
 
 ## 环境变量
@@ -115,19 +115,18 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 | `ZEROTIER_CENTRAL_TOKEN` | ZeroTier Central 只读 token（可选） |
 | `ZEROTIER_DATA_DIR` | 覆盖 ZeroTier 数据目录 |
 | `ZEROTIER_SCAN=0` | 关闭 ZeroTier 网段探测 |
-| `DSH_TAILNET_AUTOSERVE=0` | 关闭自动启动本机 DSH Web |
+| `DSH_TAILNET_AUTOSERVE=0` | 关闭 ZeroTier 自动暴露（Desktop Web 反向代理与自动登录端点） |
 | `DSH_TAILNET_FIREWALL_PROMPT=0` | 关闭防火墙引导提示 |
 | `DSH_TAILNET_AUTO_LOGIN=0` | 关闭免配对自动登录 |
 | `DSH_TAILNET_AUTO_LOGIN_PROMPT=0` | 关闭自动登录授权提示 |
 | `DSH_TAILNET_AUTO_LOGIN_ALLOW` | 设置后替代默认子网范围，只允许列出的 IPv4/CIDR（逗号分隔）；未设置 = 整个 ZeroTier 网段；回环始终允许 |
-| `DSH_TAILNET_DSH_CLI` | 指定自动启动用的 DSH CLI（一般不用） |
 
 ## 开发
 
 ```
 dsh-tailnet/
 ├─ index.js                  Host 入口：apply + Config + routes
-├─ lib/host/                 Tailscale / ZeroTier / 自动启动 / 自动登录 / 路由
+├─ lib/host/                 Tailscale / ZeroTier / Desktop Web 反向代理 / 自动登录 / 路由
 ├─ src/client/               可编辑的 Client 片段
 ├─ client.js                 构建产物（node scripts/build-client.mjs 生成，勿手改）
 ├─ test/host/                node --test 单测
