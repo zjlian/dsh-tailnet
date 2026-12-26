@@ -272,7 +272,16 @@ test('state: inspection exceptions become a safe 200 fallback state (no 500, no 
   await brokenFallback(req, bad, owner)
   assert.equal(bad.statusCode, 500)
   assert.equal(JSON.parse(bad.body).error.code, 'internal-error')
+  assert.equal(bad.body.includes('state exploded'), false)
   assert.equal(bad.body.includes('fallback exploded'), false)
+
+  // A throwing peer accessor hits the handler's outer catch before any state read.
+  const throwingPeer = { get principal() { throw new Error('peer exploded') } }
+  const outer = captureResponse()
+  await withFallback(req, outer, throwingPeer)
+  assert.equal(outer.statusCode, 500)
+  assert.equal(JSON.parse(outer.body).error.code, 'internal-error')
+  assert.equal(outer.body.includes('peer exploded'), false)
 })
 
 test('info: anonymous GET returns product identity; non-GET is 405; version overrides work', async () => {
