@@ -21,6 +21,15 @@ export default [
       'no-control-regex': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       'no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }],
+      // Dynamic code in production paths is an injection footgun; no use today.
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
     },
+  },
+  {
+    // The build syntax check and Node fake-DOM test harnesses deliberately evaluate generated code.
+    files: ['scripts/**/*.mjs', 'test/**/*.mjs'],
+    rules: { 'no-new-func': 'off' },
   },
 ]
