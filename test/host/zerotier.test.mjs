@@ -1089,6 +1089,28 @@ test('zt scan: candidates enumerate only ZeroTier subnets, skip local IPs, honor
   }), [])
 })
 
+test('zt scan: multiple ZeroTier subnets share the 254-candidate quota fairly', () => {
+  const targets = zerotierScanCandidates({
+    interfaces: {
+      [`ZeroTier One [${NET_A}]`]: [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+      [`ZeroTier One [${NET_B}]`]: [{ family: 'IPv4', address: '10.80.1.5', netmask: '255.255.255.0' }],
+    },
+    localNetworks: [
+      { id: NET_A, name: 'Alpha', ips: ['10.70.1.5'] },
+      { id: NET_B, name: 'Beta', ips: ['10.80.1.5'] },
+    ],
+  })
+  assert.equal(targets.length, 254)
+  const fromA = targets.filter((target) => target.networkId === NET_A)
+  const fromB = targets.filter((target) => target.networkId === NET_B)
+  assert.equal(fromA.length, 127, 'first subnet must not starve the rest')
+  assert.equal(fromB.length, 127)
+  assert.equal(fromA.every((target) => target.networkName === 'Alpha'), true)
+  assert.equal(fromB.every((target) => target.networkName === 'Beta'), true)
+  assert.equal(targets.some((target) => target.ip === '10.70.1.5' || target.ip === '10.80.1.5'), false)
+  assert.deepEqual(targets.slice(0, 2).map((target) => target.ip), ['10.70.1.1', '10.80.1.1'])
+})
+
 test('zt scan: probeDshLogin recognizes only the DSH Web login page and never throws', async () => {
   const calls = []
   const fakeFetch = (response) => async (url, init) => {
