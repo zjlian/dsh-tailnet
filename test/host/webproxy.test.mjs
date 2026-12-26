@@ -141,6 +141,12 @@ test('webproxy: strips Connection-named and fixed hop-by-hop headers, keeping Up
     upgrade: 'websocket',
     'x-keep': 'end-to-end',
   })
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    connection: ['Upgrade', 'X-Drop'],
+    upgrade: 'websocket',
+    'X-Drop': 'drop',
+    'X-Keep': 'end-to-end',
+  }), { 'x-keep': 'end-to-end' })
 })
 
 test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cookies and redirects', async (t) => {
