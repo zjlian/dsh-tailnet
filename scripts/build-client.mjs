@@ -47,6 +47,7 @@ const out = [
   ``,
 ].join('\n')
 try {
+  // eslint-disable-next-line no-new-func -- syntax-check the generated bundle
   new Function(out)
 } catch (error) {
   console.error('generated client.js failed syntax check:', error.message)

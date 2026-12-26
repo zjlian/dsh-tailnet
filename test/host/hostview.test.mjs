@@ -198,6 +198,7 @@ function createHarness() {
   const source = ['i18n.js', 'icons.js', 'hostview.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
+  // eslint-disable-next-line no-new-func -- load client fragments into the fake DOM harness
   const api = new Function('window', 'document', 'CustomEvent', 'MutationObserver', source + '\n;return { createTailnetHostView, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent, FakeMutationObserver)
   const translate = (key, vars) => {
     let text = api.TAILNET_EN[key]

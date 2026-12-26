@@ -49,6 +49,7 @@ function createHarness(fetchImpl) {
   const source = ['i18n.js', 'hostview.js', 'controller.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
+  // eslint-disable-next-line no-new-func -- load client fragments into the fake DOM harness
   const api = new Function('window', 'document', 'fetch', 'CustomEvent', source + '\n;return { createTailnetController };')(window, document, fetchImpl, class {})
   const locale = { bind: () => (key) => key, getLocale: () => ({ active: 'zh' }) }
   const controller = api.createTailnetController({ locale })

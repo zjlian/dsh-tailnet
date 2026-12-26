@@ -27,9 +27,4 @@ export default [
       'no-new-func': 'error',
     },
   },
-  {
-    // The build syntax check and Node fake-DOM test harnesses deliberately evaluate generated code.
-    files: ['scripts/**/*.mjs', 'test/**/*.mjs'],
-    rules: { 'no-new-func': 'off' },
-  },
 ]

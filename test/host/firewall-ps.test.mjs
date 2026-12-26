@@ -6,12 +6,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { FIREWALL_RULE_NAME, buildFirewallElevatedScript, buildFirewallPromptScript } from '../../lib/host/firewall.js'
 import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
-
-function hasWindowsPowerShell() {
-  if (process.platform !== 'win32') return false
-  const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { timeout: 5000 })
-  return probe.error === undefined && probe.status === 0
-}
+import { hasWindowsPowerShell } from './powershell-test-helper.mjs'
 
 const windowsPowerShell = hasWindowsPowerShell()
 const cases = [

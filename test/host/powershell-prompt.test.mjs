@@ -2,12 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
-
-function hasWindowsPowerShell() {
-  if (process.platform !== 'win32') return false
-  const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { timeout: 5000 })
-  return probe.error === undefined && probe.status === 0
-}
+import { hasWindowsPowerShell } from './powershell-test-helper.mjs'
 
 const windowsPowerShell = hasWindowsPowerShell()
 
