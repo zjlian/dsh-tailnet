@@ -3938,7 +3938,7 @@ window.__ModuleLoader__.load({
         const ctx = {
           host: host, layer: layer, bridge: bridge, lease: null, webview: null, loadTimer: 0,
           previousFocus: previousFocus, phase: 'opening', closed: false, listeners: [],
-          onKey: null, releasePromise: null, remoteNavStarted: false,
+          onKey: null, releasePromise: null, remoteNavStarted: false, observer: null,
           background: background.map(function (element) {
             return { element: element, inert: !!element.inert };
           }),
@@ -3947,9 +3947,31 @@ window.__ModuleLoader__.load({
         setPhase(ctx, 'opening');
         document.body.appendChild(layer);
         // The full-screen remote view is modal: make the DSH shell behind it
-        // inert so Tab and screen readers cannot reach hidden controls.
+        // inert so Tab and screen readers cannot reach hidden controls. Record
+        // original inert values, and use a MutationObserver for background nodes
+        // the app appends after opening (portals, late dialogs, ...).
+        const markBackground = function (element) {
+          if (!element || element === layer) return;
+          for (const item of ctx.background) {
+            if (item.element === element) return;
+          }
+          const item = { element: element, inert: !!element.inert };
+          ctx.background.push(item);
+          try { item.element.inert = true; } catch (_) {}
+        };
         for (const item of ctx.background) {
           try { item.element.inert = true; } catch (_) {}
+        }
+        if (typeof MutationObserver === 'function') {
+          ctx.observer = new MutationObserver(function (records) {
+            if (ctx.closed || current !== ctx) return;
+            for (const record of records) {
+              for (const node of record.addedNodes || []) {
+                if (node && node.nodeType === 1) markBackground(node);
+              }
+            }
+          });
+          ctx.observer.observe(document.body, { childList: true });
         }
         const backBtn = layer.querySelector('[data-dsh-tailnet="back"]');
         try { backBtn.focus({ preventScroll: true }); } catch (_) {}
@@ -4123,6 +4145,7 @@ window.__ModuleLoader__.load({
         const ctx = current;
         current = null;
         ctx.closed = true;
+        if (ctx.observer) { try { ctx.observer.disconnect(); } catch (_) {} ctx.observer = null; }
         if (ctx.loadTimer) { window.clearTimeout(ctx.loadTimer); ctx.loadTimer = 0; }
         if (ctx.onKey) window.removeEventListener('keydown', ctx.onKey, true);
         for (const off of ctx.listeners) { try { off(); } catch (_) {} }
