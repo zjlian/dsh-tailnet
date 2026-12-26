@@ -136,11 +136,11 @@ dsh-tailnet/
 └─ .github/workflows/publish.yml
 ```
 
-- `npm test` = `node --test test/host/*.test.mjs`；`npm run build` = `node scripts/build-client.mjs`。
+- 本地 lint/测试用 **Node 24**（与 CI 一致）；`npm test` = `node --test test/host/*.test.mjs`；`npm run build` = `node scripts/build-client.mjs`。
 - `npm ci` 安装 lint 依赖；`npm run lint` 跑 ESLint（`src/client/*` 是共享顶层名的拼接片段，改由构建产物 `client.js` 检查）。
 - 复审常见坑与防回归清单：[docs/LESSONS.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/LESSONS.md)。
 - Host 路由：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner）、`GET /__dsh_tailnet/info`（匿名）。
-- 发布：`.github/workflows/publish.yml` 在 push 到 `main` 或手动 `workflow_dispatch` 时运行；版本未发布则经 GitHub OIDC Trusted Publishing 发布 npm，不需要 `NPM_TOKEN`。带 `-` 的版本发到 `next`。
+- 发布：`.github/workflows/publish.yml` 在 push 到 `main` 或手动 `workflow_dispatch` 时运行；先经无 OIDC 权限的 `verify` job（`npm ci` / test / build / lint），版本未发布则经 GitHub OIDC Trusted Publishing 发布 npm，不需要 `NPM_TOKEN`。带 `-` 的版本发到 `next`。
 - 发新版：分支上改代码并验证 → 提升 `package.json` 版本 → 开 PR → 合并到 `main` → 等 Actions 发布。
 
 ## 许可证
