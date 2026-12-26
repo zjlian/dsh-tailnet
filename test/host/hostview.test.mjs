@@ -16,6 +16,8 @@ class FakeElement {
     this.listeners = new Map()
     this.textContent = ''
     this._innerHTML = ''
+    this.inert = false
+    this.ownerDocument = null
   }
   setAttribute(name, value) {
     this.attributes.set(name, String(value))
@@ -25,6 +27,7 @@ class FakeElement {
   appendChild(child) {
     if (child.parentElement) child.parentElement.removeChild(child)
     child.parentElement = this
+    if (this.ownerDocument) child.ownerDocument = this.ownerDocument
     this.children.push(child)
     return child
   }
@@ -35,6 +38,9 @@ class FakeElement {
     return child
   }
   remove() { if (this.parentElement) this.parentElement.removeChild(this) }
+  focus() {
+    if (this.ownerDocument) this.ownerDocument.activeElement = this
+  }
   get isConnected() {
     let node = this
     while (node.parentElement) node = node.parentElement
@@ -105,7 +111,7 @@ class FakeWebview extends FakeElement {
   }
   getURL() { return this.url }
   executeJavaScript() { return Promise.resolve() }
-  focus() {}
+  focus() { super.focus() }
 }
 
 class FakeCustomEvent {
@@ -117,8 +123,13 @@ function createHarness() {
   const document = {
     body,
     activeElement: null,
-    createElement(tag) { return tag === 'webview' ? new FakeWebview() : new FakeElement(tag) },
+    createElement(tag) {
+      const element = tag === 'webview' ? new FakeWebview() : new FakeElement(tag)
+      element.ownerDocument = document
+      return element
+    },
   }
+  body.ownerDocument = document
   const listeners = new Map()
   const releases = []
   const window = {
@@ -150,6 +161,7 @@ function createHarness() {
   return {
     api,
     body,
+    document,
     releases,
     t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars),
     createView() { return api.createTailnetHostView({ controller: { t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars) } }) },
@@ -183,6 +195,36 @@ test('client hostview: buildLayer renders the retry control and initial load rea
   assert.equal(h.body.querySelector('.dsh-tailnet-hostview'), null)
   await Promise.resolve()
   assert.deepEqual(h.releases, ['lease-1'])
+})
+
+test('client hostview: modal layer makes the shell inert, focuses the back button and restores focus on close', async () => {
+  const h = createHarness()
+  const app = h.document.createElement('main')
+  const opener = h.document.createElement('button')
+  app.appendChild(opener)
+  h.body.appendChild(app)
+  h.document.activeElement = opener
+  const view = h.createView()
+  await view.open(host)
+  const layer = h.body.querySelector('.dsh-tailnet-hostview')
+  const back = layer.querySelector('[data-dsh-tailnet="back"]')
+
+  assert.equal(layer.getAttribute('role'), 'dialog')
+  assert.equal(layer.getAttribute('aria-modal'), 'true')
+  assert.equal(app.inert, true, 'the DSH shell behind the full-screen view must be inert')
+  assert.equal(h.document.activeElement, back, 'opening must move focus into the modal')
+
+  const webview = h.body.querySelector('webview')
+  webview.emit('dom-ready')
+  await sleep(180)
+  webview.emit('did-finish-load')
+  await sleep(0)
+  assert.equal(h.document.activeElement, webview, 'the ready webview takes focus')
+
+  await view.close()
+  assert.equal(app.inert, false, 'closing must restore the shell inert state')
+  assert.equal(h.document.activeElement, opener, 'closing must return focus to the opener')
+  view.dispose()
 })
 
 test('client hostview: failed load can retry, ignores stale load rejection, and can retry again', async () => {
