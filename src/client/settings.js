@@ -1024,6 +1024,7 @@ const TAILNET_SETTINGS_CSS = `
 .dsh-tailnet-settings .tn-toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
 .dsh-tailnet-settings .tn-toggleRow + .tn-toggleRow { border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06)); }
 .dsh-tailnet-settings .tn-toggleText { min-width: 0; cursor: pointer; }
+.dsh-tailnet-settings .tn-toggleRow:has(.tn-switch:disabled) .tn-toggleText { cursor: default; }
 .dsh-tailnet-settings .tn-fieldLabel { display: block; margin: 0; font-size: 12.5px; line-height: 19px; font-weight: 500; color: var(--dsw-alias-label-primary, CanvasText); }
 .dsh-tailnet-settings .tn-fieldHint { display: block; margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary, #5b6270); }
 .dsh-tailnet-settings .tn-switch {
