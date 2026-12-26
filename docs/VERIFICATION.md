@@ -69,7 +69,7 @@
 
 - **`wrapBigUserIds` 分隔符回归与 #45–#50 复审教训**：PR #45 初版修 `no-useless-escape` 时把 discovery 正则字符类中的 `]` 一并删掉（`(?=\s*[,\}\]])`→`(?=\s*[,}])`）；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`）。同一 discovery 用例新增 2 条直接断言，锁住 `]` 分隔符的数值→字符串行为（用例总数仍 189；丢掉 `]` 时断言会失败）。`docs/LESSONS.md` 新增第 9 节记录 #45–#50 的教训（lint 最小替换、lockfile 官方源、workflow 权限下沉、MutationObserver/inert 后续、发布 run 措辞）。Windows 全量 **189/189**、Linux 预期 180 pass + 9 Windows-only skipped；build 后 `client.js` 无 diff。
 
-- **设置开关命中区**（UX 评审 P2 后续）：开关视觉仍 36×20，但原先点击文字区域不会切换、按钮自身命中区只有 36×20。修复：文本区改为 `<label htmlFor>` 关联开关（字段标签/提示改用 span，CSS 保持块级布局与外观），`.tn-switch::before` 加不可见 `inset:-4px -6px` 扩大可点击区域（视觉 36×20 不变）；`role=switch`、`aria-checked`、`aria-label`、`aria-describedby` 不变。未新增单测（settings 无 React 测试 harness）；Windows 全量 **189/189**、lint 0 errors、build 后 `client.js` 一致；未做真实视觉/E2E 截图。
+- **设置开关命中区**（UX 评审 P2 后续）：开关视觉仍 36×20，但原先点击文字区域不会切换、按钮自身命中区只有 36×20。修复：文本区改为 `<label htmlFor>` 关联开关（字段标签/提示改用 span，CSS 保持块级布局与外观），`.tn-switch::before` 加不可见 `inset:-4px -6px` 扩大可点击区域（视觉 36×20 不变）；`role=switch`、`aria-checked`、`aria-label`、`aria-describedby` 不变。reviewer 后续建议的禁用态 cursor 也补齐：`.tn-toggleRow:has(.tn-switch:disabled) .tn-toggleText { cursor: default; }`。验证：隔离 Chromium fixture 实测视觉仍 36×20，`elementFromPoint` 在按钮左侧 5px / 下方 3px 仍命中按钮，点击 `<label>` 后 `aria-checked` false→true；reviewer 与独立 reviewer 用 headless Edge/Chromium 对真实 CSS+DOM 复刻点击/hit-test（label 文本与 hint 各触发 1 次、button 直接点击 1 次、gap 不误触、disabled 时 0 次）。Windows 全量 **189/189**、lint 0 errors、build 后 `client.js` 一致；未在真实 DSH 设置面板做视觉/E2E 截图；settings 无 React 测试 harness，未新增单测。
 
 ### 未验证 / 限制
 
