@@ -1048,6 +1048,57 @@ test('zt scan: probeDshLogin recognizes only the DSH Web login page and never th
   assert.equal(await probeDshLogin('not-an-ip', { fetchImpl: fakeFetch(htmlResponse(401, 'Connect to this Host')) }), false)
 })
 
+test('zt scan: probeDshLogin follows the same-origin dshHostView root redirect', async () => {
+  const calls = []
+  let canceled = 0
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    if (calls.length === 1) {
+      return {
+        status: 302,
+        headers: new Headers({ location: '/?dshHostView=1' }),
+        body: { cancel: async () => { canceled += 1 } },
+        text: async () => '',
+      }
+    }
+    return {
+      status: 401,
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      body: null,
+      text: async () => '<title>Connect to this Host</title><form id="token-form"></form>',
+    }
+  }
+  assert.equal(await probeDshLogin('10.70.1.9', { fetchImpl }), true)
+  assert.deepEqual(calls.map((entry) => entry.url), [
+    'http://10.70.1.9:3080/',
+    'http://10.70.1.9:3080/?dshHostView=1',
+  ])
+  assert.equal(calls[1].init.redirect, 'manual')
+  assert.equal(calls[1].init.method, 'GET')
+  assert.equal(canceled, 1)
+
+  const notFollowed = [
+    ['http://10.70.1.10:3080/?dshHostView=1', 'cross-origin redirect'],
+    ['http://10.70.1.9:3081/?dshHostView=1', 'other-port redirect'],
+    ['/?other=1', 'redirect without dshHostView'],
+    ['/?dshHostView=1&token=secret', 'redirect carrying a token'],
+  ]
+  for (const [location, label] of notFollowed) {
+    const seen = []
+    const redirecting = async (url) => {
+      seen.push(url)
+      return {
+        status: 302,
+        headers: new Headers({ location }),
+        body: { cancel: async () => {} },
+        text: async () => '',
+      }
+    }
+    assert.equal(await probeDshLogin('10.70.1.9', { fetchImpl: redirecting }), false, label)
+    assert.deepEqual(seen, ['http://10.70.1.9:3080/'], label)
+  }
+})
+
 test('zt scan: adapter-subnet probe adds DSH Web hosts without a Central token', async () => {
   const missing = path.join(os.tmpdir(), `dsh-tailnet-missing-${process.pid}-${Date.now()}`)
   const interfaces = {
