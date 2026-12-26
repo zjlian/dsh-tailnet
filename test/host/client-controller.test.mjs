@@ -144,3 +144,51 @@ test('client controller: lost save response polls fresh state and ignores the ol
     assert.equal(h.controller.getState().state.config.refreshSeconds, 5, 'stale pre-save poll must not overwrite the fallback result')
   } finally { h.cleanup() }
 })
+
+test('client controller: a stale refresh failure cannot replace newer state with an error', async () => {
+  const first = deferred()
+  const second = deferred()
+  let gets = 0
+  const h = createHarness(async (url) => {
+    assert.equal(url, '/__dsh_tailnet/state')
+    gets += 1
+    return response(await (gets === 1 ? first.promise : second.promise))
+  })
+  try {
+    const stale = h.controller.refresh()
+    const fresh = h.controller.refresh({ force: true })
+    second.resolve(hostState({ refreshSeconds: 5 }))
+    await fresh
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5)
+    first.reject(new Error('old poll failed'))
+    await stale
+    const snap = h.controller.getState()
+    assert.equal(snap.status, 'ready')
+    assert.equal(snap.error, null)
+    assert.equal(snap.state.config.refreshSeconds, 5, 'stale failure must not revert newer state')
+  } finally { h.cleanup() }
+})
+
+test('client controller: a late stale success cannot clear a newer refresh error', async () => {
+  const first = deferred()
+  const second = deferred()
+  let gets = 0
+  const h = createHarness(async () => {
+    gets += 1
+    return response(await (gets === 1 ? first.promise : second.promise))
+  })
+  try {
+    const stale = h.controller.refresh()
+    const fresh = h.controller.refresh({ force: true })
+    second.reject(new Error('fresh poll failed'))
+    await fresh
+    assert.equal(h.controller.getState().status, 'error')
+    assert.match(h.controller.getState().error, /fresh poll failed/)
+    first.resolve(hostState({ refreshSeconds: 5 }))
+    await stale
+    const snap = h.controller.getState()
+    assert.equal(snap.status, 'error', 'stale success must not mask the newer error')
+    assert.match(snap.error, /fresh poll failed/)
+    assert.equal(snap.state, null)
+  } finally { h.cleanup() }
+})
