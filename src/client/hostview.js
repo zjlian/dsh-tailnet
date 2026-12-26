@@ -197,7 +197,9 @@ function tailnetIsSecretParam(name) {
 
 /** Redact only credential-like query/fragment values; leave other params alone. */
 function tailnetRedactQueryText(text) {
-  return text.replace(/([?&#])([^=&#\s"'<>]+)=([^&#\s"'<>]*)/g, function (match, sep, key) {
+  // `?` ends a parameter: a non-secret value that embeds another query (for
+  // example `?redirect=http://host/?token=...`) must not swallow that secret.
+  return text.replace(/([?&#])([^=?&#\s"'<>]+)=([^?&#\s"'<>]*)/g, function (match, sep, key) {
     return tailnetIsSecretParam(key) ? sep + key + '=***' : match;
   });
 }

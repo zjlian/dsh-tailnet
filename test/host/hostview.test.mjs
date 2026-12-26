@@ -297,3 +297,26 @@ test('client hostview: shared secret-key redaction covers key/auth, bare fragmen
   assert.equal(long.length, 241)
   assert.equal(long.endsWith('…'), true)
 })
+
+test('client hostview: nested query tokens are redacted without swallowing later parameters', () => {
+  const h = createHarness()
+  const { tailnetSafeErrorDetail, tailnetRedactUrl } = h.api
+  const samples = [
+    ['load failed for http://h/?redirect=http://h/?token=LEAK8', 'LEAK8'],
+    ['failure at /?x=1?token=LEAK12', 'LEAK12'],
+    ['load failed for http://h/?redirect=/x?token=LEAK11', 'LEAK11'],
+    ['load failed for http://[bad/?x=1?token=LEAK5', 'LEAK5'],
+    ['load failed for http://h/?redirect=http://h/next?token=NESTED9&x=ok', 'NESTED9'],
+  ]
+  for (const [sample, leak] of samples) {
+    const out = tailnetSafeErrorDetail(sample)
+    assert.equal(out.includes(leak), false, 'nested query token must not leak from ' + sample)
+    assert.match(out, /token=\*\*\*/, 'nested secret parameter shape must stay visible')
+  }
+  const nested = tailnetSafeErrorDetail(samples[4][0])
+  assert.match(nested, /redirect=http:\/\/h\/next\?token=\*\*\*/)
+  assert.match(nested, /x=ok/)
+  const malformed = tailnetRedactUrl('http://[bad/?x=1?token=K5')
+  assert.equal(malformed.includes('K5'), false, 'malformed URL fallback must redact nested token')
+  assert.match(malformed, /token=\*\*\*/)
+})
