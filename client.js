@@ -506,7 +506,7 @@ window.__ModuleLoader__.load({
      *
      * Self-contained client fragment: no import/export. The factory provides
      * `React`, `ReactDOM` and a `controller` with
-     *   getState() -> { status, state, error, refreshedAt, settingsOpen }
+     *   getState() -> { status, state, error, refreshedAt, settingsOpen, locale }
      *   subscribe(fn) -> unsubscribe, refresh(), saveConfig(patch), closeSettings(),
      *   t(key, vars), locale, platform
      * It is mounted as its own full-screen overlay on document.body (createRoot),
@@ -4158,6 +4158,7 @@ window.__ModuleLoader__.load({
         error: null,
         refreshedAt: null,
         settingsOpen: false,
+        locale: lang,
       };
       const listeners = new Set();
       let disposed = false;
@@ -4467,7 +4468,15 @@ window.__ModuleLoader__.load({
         t: function (key, vars) { return boundT(key, vars); },
         locale: lang,
         platform: (typeof navigator !== 'undefined' && navigator.platform) || '',
-        setLocale: function (next) { lang = next; controller.locale = next; emit(); },
+        setLocale: function (next) {
+          if (next === lang && snapshot.locale === next) return;
+          lang = next;
+          controller.locale = next;
+          // useSyncExternalStore compares snapshots with Object.is; a new locale
+          // must publish a new snapshot or the sidebar keeps the old language
+          // until the next polling refresh.
+          patchSnapshot({ locale: next });
+        },
         emit: emit,
       };
       return controller;

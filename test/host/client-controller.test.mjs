@@ -192,3 +192,38 @@ test('client controller: a late stale success cannot clear a newer refresh error
     assert.equal(snap.state, null)
   } finally { h.cleanup() }
 })
+
+test('client controller: locale changes publish a new snapshot for sidebar external-store consumers', async () => {
+  let fetches = 0
+  const h = createHarness(async (url) => {
+    assert.equal(url, '/__dsh_tailnet/state')
+    fetches += 1
+    return response(hostState({ refreshSeconds: 20 }))
+  })
+  try {
+    await h.controller.refresh()
+    assert.equal(fetches, 1)
+    const before = h.controller.getState()
+    assert.equal(before.locale, 'zh')
+    const seen = []
+    const unsubscribe = h.controller.subscribe(() => seen.push(h.controller.getState()))
+
+    h.controller.setLocale('en')
+    const after = h.controller.getState()
+    assert.notEqual(after, before, 'locale change must publish a new snapshot reference')
+    assert.equal(after.locale, 'en')
+    assert.equal(h.controller.locale, 'en')
+    assert.equal(after.state, before.state, 'locale change must not drop loaded state')
+    assert.equal(seen.length, 1)
+    assert.equal(seen[0], after)
+
+    h.controller.setLocale('en')
+    assert.equal(seen.length, 1, 'setting the same locale again is a no-op')
+    assert.equal(h.controller.getState(), after)
+
+    unsubscribe()
+    h.controller.setLocale('fr')
+    assert.equal(seen.length, 1, 'unsubscribed listeners are not called')
+    assert.equal(h.controller.getState().locale, 'fr')
+  } finally { h.cleanup() }
+})

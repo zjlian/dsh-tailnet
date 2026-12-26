@@ -2,7 +2,7 @@
  *
  * Self-contained client fragment: no import/export. The factory provides
  * `React`, `ReactDOM` and a `controller` with
- *   getState() -> { status, state, error, refreshedAt, settingsOpen }
+ *   getState() -> { status, state, error, refreshedAt, settingsOpen, locale }
  *   subscribe(fn) -> unsubscribe, refresh(), saveConfig(patch), closeSettings(),
  *   t(key, vars), locale, platform
  * It is mounted as its own full-screen overlay on document.body (createRoot),
