@@ -616,6 +616,32 @@ test('central: multi-network self members are excluded even when adapter names c
   assert.deepEqual(result.hosts.map((host) => host.name), ['Peer A', 'Peer B'])
   assert.deepEqual(result.zerotier.central, { configured: true, ok: true, discovered: 2, error: null })
 })
+test('central: mapped network.ips still excludes self when adapter name is not ZeroTier-like', async (t) => {
+  const { dir } = makeDataDir(t, { [`${NET_A}.conf`]: conf(NET_A, 'Net A') })
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => [
+      member({ nodeId: 'self-a', name: 'Self A', config: { ipAssignments: ['10.70.1.5'] } }),
+      member({ nodeId: 'peer-a', name: 'Peer A', config: { ipAssignments: ['10.70.1.9'] } }),
+    ],
+  })
+  const result = await inspectZeroTier({
+    zerotierDataDir: dir,
+    interfaces: () => ({
+      'Office VPN [aaaaaaaaaaaaaaaa]': [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+    }),
+    env: { ZEROTIER_CENTRAL_TOKEN: TOKEN },
+    apiBase: API_BASE,
+    config: { showOffline: true },
+    now: NOW,
+    fetchImpl,
+    platform: 'win32',
+  })
+  assert.deepEqual(result.zerotier.networks.map((network) => network.ips), [['10.70.1.5']])
+  assert.deepEqual(result.hosts.map((host) => host.name), ['Peer A'])
+  assert.deepEqual(result.zerotier.central, { configured: true, ok: true, discovered: 1, error: null })
+})
 
 test('central: showOffline:false drops explicitly offline and stale-lastSeen members from hosts and discovered', async (t) => {
   const world = makeWorld(t, {
@@ -1228,6 +1254,79 @@ test('zt scan: auto-login token lookup upgrades only consenting hosts', async ()
   assert.equal('autoLogin' in hosts.get('10.70.1.10'), false)
   assert.equal(JSON.stringify(result).includes(token), true)
   assert.equal(JSON.stringify(result.notices).includes(token), false)
+})
+
+test('zt scan: auto-login merges into the Central host for the same peer instead of duplicating it', async (t) => {
+  const world = makeWorld(t, {
+    members: [
+      member({ nodeId: 'a000000001', name: 'Charlie', config: { ipAssignments: ['10.77.0.11'] } }),
+    ],
+    localIps: ['10.77.0.5'],
+  })
+  const token = 'B'.repeat(43)
+  const centralFetch = world.fetchImpl
+  const urls = []
+  const fetchImpl = async (url, init) => {
+    urls.push(String(url))
+    if (String(url).includes(':3081/')) {
+      return { ok: true, status: 200, json: async () => ({ v: 1, token }) }
+    }
+    return centralFetch(url, init)
+  }
+  const scanOptions = {
+    zerotierScan: true,
+    scanAutoLogin: true,
+    scanProbe: async (ip) => ip === '10.77.0.11',
+    fetchImpl,
+  }
+  const result = await inspectZeroTier({ ...world.options, ...scanOptions, scanCache: new Map() })
+  const peers = result.hosts.filter((host) => host.ip === '10.77.0.11')
+  assert.equal(peers.length, 1, 'Central and subnet scan must not list the same peer twice')
+  assert.equal(peers[0].id, `zt:${NET_A}:a000000001`, 'Central identity and friendly name are kept')
+  assert.equal(peers[0].name, 'Charlie')
+  assert.equal(peers[0].autoLogin, true)
+  const remote = new URL(peers[0].remoteUrl)
+  assert.equal(remote.origin, 'http://10.77.0.11:3080')
+  assert.equal(remote.searchParams.get('token'), token)
+  assert.equal(remote.searchParams.get('dshHostView'), '1')
+  assert.equal(result.zerotier.central.discovered, 1)
+  assert.equal(result.zerotier.scan.found, 1)
+  assert.equal(urls.filter((url) => url.includes(':3081/')).length, 1)
+  assert.equal(JSON.stringify(result.notices).includes(token), false)
+
+  const all = await inspectAll({
+    ...isolatedOptions(path.join(tempRoot(t), 'missing')),
+    ...world.options,
+    ...scanOptions,
+    scanCache: new Map(),
+  })
+  assert.equal(all.hosts.filter((host) => host.ip === '10.77.0.11').length, 1, 'inspectAll keeps the merged peer single')
+  assert.equal(all.zerotier.central.discovered, 1)
+  assert.equal(all.zerotier.scan.found, 1)
+})
+
+test('zt scan: scan.found counts only subnet-probed hosts, not Central-only members', async (t) => {
+  const missing = path.join(tempRoot(t), 'missing')
+  const world = makeWorld(t, {
+    members: [
+      member({ nodeId: 'a000000001', name: 'Central only', config: { ipAssignments: ['10.77.0.11'] } }),
+    ],
+    localIps: ['10.77.0.5'],
+  })
+  const scanOptions = { zerotierScan: true, scanProbe: async () => false, scanCache: new Map() }
+  const direct = await inspectZeroTier({ ...world.options, ...scanOptions })
+  assert.equal(direct.hosts.length, 1)
+  assert.equal(direct.zerotier.central.discovered, 1)
+  assert.deepEqual(direct.zerotier.scan, { enabled: true, found: 0 })
+
+  const all = await inspectAll({
+    ...isolatedOptions(missing),
+    ...world.options,
+    ...scanOptions,
+  })
+  assert.equal(all.hosts.length, 2, 'self + Central-only peer')
+  assert.equal(all.zerotier.central.discovered, 1)
+  assert.deepEqual(all.zerotier.scan, { enabled: true, found: 0 })
 })
 
 test('zt scan: disabled by default, ZEROTIER_SCAN=0, or autoDiscover=false', async () => {

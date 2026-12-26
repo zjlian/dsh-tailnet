@@ -49,3 +49,26 @@ test('firewall: promptFirewallAccess is a no-op off Windows or without running Z
     env: {},
   }), { started: false, reason: 'zerotier-not-running' })
 })
+
+test('firewall: existing rule is reused only when port, profile and remote subnets match exactly', () => {
+  const script = buildFirewallPromptScript()
+  for (const needle of [
+    'Get-NetFirewallPortFilter',
+    'Get-NetFirewallAddressFilter',
+    'Convert-MaskToPrefix',
+    'ConvertTo-FirewallCidr',
+    'Get-ExpectedRemote',
+    '([string]$_.Profile) -eq "Any"',
+    '([string]$portFilter.Protocol).ToUpperInvariant() -ne "TCP"',
+    '$ports -notcontains ([string]$port)',
+    '($actual -join ",") -eq $want',
+  ]) {
+    assert.equal(script.includes(needle), true, 'script should check ' + needle)
+  }
+  // The old short-circuit treated any same-name enabled inbound allow rule as
+  // sufficient, regardless of port, profile or remote scope.
+  assert.equal(script.includes('Select-Object -First 1'), false)
+  // Windows returns mask form (10.x/255.255.255.0) for rules created with CIDR;
+  // both sides are normalized before comparing.
+  assert.equal(script.includes('Convert-MaskToPrefix $mask'), true)
+})
