@@ -75,6 +75,8 @@
 
 - **Windows PowerShell 测试探测稳定性**（PR #55 验证时发现）：3 个 Windows-only 测试文件原先各自以 5s 超时 `spawnSync('powershell.exe', … 'exit 0')` 探测可用性；并行跑全量测试时探测超时会被当成 `requires Windows PowerShell`，对应文件的 Windows 用例静默 skip（三个文件共 9 个用例；本地观察到 181 pass + 8 skipped、184+5、185+4）。修复：提取 `test/host/powershell-test-helper.mjs`，改用 `where.exe powershell.exe` 检查 PATH（不再冷启动 PowerShell 探测）；PATH 中能找到 PowerShell 但跑不起来时，让真实用例失败，不再静默跳过。PR #56 复审后续：区分 `where.exe` 自身错误——仅 `ENOENT` 视作找不到并 skip；其他 spawn 错误/超时返回可用，让真实 PowerShell 用例执行或失败，不因 where 工具抖动再次静默漏测。Windows 全量连续 2 次 **189 pass / 0 skipped**；Linux 预期 180 pass + 9 skipped 不变；无运行时改动。
 
+- **i18n 字典对等性回归**（文案/UI 健壮性）：`src/client/i18n.js`（48 键）与 `src/client/settings.js`（217 键）的 EN/ZH key、占位符此前无自动化校验；字面量 `t('…')` 调用共 163 处也可能写错 key。新增 `test/host/i18n.test.mjs`：解析 4 个字典对象，断言 EN/ZH key 集合一致、文案非空、占位符集合一致，并断言 4 个 client fragment 中所有字面量 `t('…')` key 都存在于字典（当前 163 处）。负对照：把 `confirm.body` 的 `{name}` 改成 `{nombre}` 后测试失败（`placeholder mismatch`）。新增 1 个用例：Windows 全量 **190/190**（原 189），Linux 预期 181 pass + 9 skipped；无运行时改动，build 后 `client.js` 无 diff。
+
 ### 未验证 / 限制
 
 - 真实 ZeroTier Central 账号；两台物理机的 ZeroTier 跨机发现、自动启动、防火墙/UAC、双向免配对打开已实测（见上），但个别项目子目录的远程文件读取仍受远端 DSH/OS 权限影响。
