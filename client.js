@@ -1516,9 +1516,9 @@ window.__ModuleLoader__.load({
     .dsh-tailnet-settings .tn-toggleCard { padding: 1px 14px; }
     .dsh-tailnet-settings .tn-toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
     .dsh-tailnet-settings .tn-toggleRow + .tn-toggleRow { border-top: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06)); }
-    .dsh-tailnet-settings .tn-toggleText { min-width: 0; }
+    .dsh-tailnet-settings .tn-toggleText { min-width: 0; cursor: pointer; }
     .dsh-tailnet-settings .tn-fieldLabel { display: block; margin: 0; font-size: 12.5px; line-height: 19px; font-weight: 500; color: var(--dsw-alias-label-primary, CanvasText); }
-    .dsh-tailnet-settings .tn-fieldHint { margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary, #5b6270); }
+    .dsh-tailnet-settings .tn-fieldHint { display: block; margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary, #5b6270); }
     .dsh-tailnet-settings .tn-switch {
       position: relative;
       flex: none;
@@ -1534,6 +1534,8 @@ window.__ModuleLoader__.load({
     }
     .dsh-tailnet-settings .tn-switch[aria-checked="true"] { background: var(--dsw-alias-brand-primary, #1f1f1f); }
     .dsh-tailnet-settings .tn-switch:disabled { opacity: 0.5; cursor: default; }
+    /* Expand the clickable target without changing the 36x20 visual. */
+    .dsh-tailnet-settings .tn-switch::before { content: ''; position: absolute; inset: -4px -6px; border-radius: 999px; }
     .dsh-tailnet-settings .tn-switchThumb {
       display: block;
       width: 16px;
@@ -3159,13 +3161,15 @@ window.__ModuleLoader__.load({
           const checked = !!currentDraft[field];
           const label = t(labelKey);
           const hintId = uid + '-' + field + '-hint';
+          const switchId = uid + '-' + field + '-switch';
           return h('div', { className: 'tn-toggleRow', key: field },
-            h('div', { className: 'tn-toggleText' },
-              h('div', { className: 'tn-fieldLabel' }, label),
-              h('div', { className: 'tn-fieldHint', id: hintId }, t(hintKey))
+            h('label', { className: 'tn-toggleText', htmlFor: switchId },
+              h('span', { className: 'tn-fieldLabel' }, label),
+              h('span', { className: 'tn-fieldHint', id: hintId }, t(hintKey))
             ),
             h('button', {
               type: 'button',
+              id: switchId,
               role: 'switch',
               'aria-checked': checked ? 'true' : 'false',
               'aria-label': label,
