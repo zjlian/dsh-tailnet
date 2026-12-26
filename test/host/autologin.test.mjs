@@ -8,6 +8,7 @@ import path from 'node:path'
 import {
   AUTO_LOGIN_RULE_NAME,
   buildAutoLoginPromptScript,
+  ensureAutoLogin,
   isAllowedAutoLoginPeer,
   parseAutoLoginAllowlist,
   readLatestLoginToken,
@@ -217,6 +218,34 @@ test('autologin: DSH_TAILNET_AUTO_LOGIN_ALLOW is parsed for the running server',
   } finally {
     stopAutoLoginServer()
     try { if (server) server.close() } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('autologin: disposal or abort during in-flight listen closes the endpoint', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-cancel-'))
+  const home = path.join(dir, 'home')
+  fs.mkdirSync(home, { recursive: true })
+  writeAutoLoginConsent(home)
+  const interfaces = { 'ZeroTier One [aaaaaaaaaaaaaaaa]': [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.255.255.0' }] }
+  const common = {
+    env: { DSH_HOME: home }, platform: 'win32', interfaces, dshHome: home,
+    getLoginToken: () => TOKEN, auditLogPath: path.join(dir, 'audit.log'),
+  }
+  const endpoint = `http://127.0.0.1:${AUTO_LOGIN_PORT}/__dsh_tailnet/login-token`
+  try {
+    const byDispose = ensureAutoLogin(common)
+    stopAutoLoginServer()
+    assert.deepEqual(await byDispose, { enabled: false, reason: 'cancelled' })
+    await assert.rejects(fetch(endpoint))
+
+    const controller = new AbortController()
+    const byAbort = ensureAutoLogin({ ...common, signal: controller.signal })
+    controller.abort()
+    assert.deepEqual(await byAbort, { enabled: false, reason: 'cancelled' })
+    await assert.rejects(fetch(endpoint))
+  } finally {
+    stopAutoLoginServer()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
