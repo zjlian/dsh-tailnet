@@ -65,7 +65,7 @@
 
 - **发布前门禁补 lint/测试**（PR #45 复审后续）：`.github/workflows/publish.yml` 原来只有 `publish` job；新增无 `id-token` 权限的 `verify` job（`npm ci` → `npm test` → 重建并校验 `client.js` → `npm run lint`），`publish` 加 `needs: verify`，避免带 lint/test 回归的 main 直接进入发布；publish job 保留原 OIDC 权限与 `prepublishOnly` 的 build+test。README 注明 lint/测试用 Node 24，并说明 verify 门禁。无运行时/测试改动，Windows 全量 **189/189**、Linux 预期 180 pass + 9 Windows-only skipped 沿用 PR #47；workflow 已做 YAML 解析检查，未在本 PR 触发真实 npm 发布/Trusted Publishing（需后续版本 bump 验证）。
 
-- **发布 workflow 权限最小化与覆盖说明**（PR #48 复审后续）：`id-token: write` 从 workflow 顶层下沉到 `publish` job（verify 仅继承 `contents: read`）；两个 job 的 checkout 设 `persist-credentials: false`；publish 加 `timeout-minutes: 10`。README 注明 verify 只覆盖 Ubuntu 测试/lint，9 个 Windows-only 用例由 `ci.yml` 的 `windows-powershell` 覆盖但不阻塞发布。无运行时/测试改动；workflow/job 名与 Trusted Publishing 绑定不变；合并后 main `b3772b7` 的 Publish run 已实测成功走 verify（版本未变，publish skip）。
+- **发布 workflow 权限最小化与覆盖说明**（PR #48 复审后续）：`id-token: write` 从 workflow 顶层下沉到 `publish` job（verify 仅继承 `contents: read`）；两个 job 的 checkout 设 `persist-credentials: false`；publish 加 `timeout-minutes: 10`。README 注明 verify 只覆盖 Ubuntu 测试/lint，9 个 Windows-only 用例由 `ci.yml` 的 `windows-powershell` 覆盖但不阻塞发布。无运行时/测试改动；workflow/job 名与 Trusted Publishing 绑定不变。合并后 main `b3772b7` 与 `7ad7cf9` 的 Publish run 均实测成功：`verify` 通过；`publish` job 成功执行，发布步骤因版本已存在而跳过。真正的 OIDC Trusted Publishing 发布仍需下次版本 bump 验证。
 
 ### 未验证 / 限制
 

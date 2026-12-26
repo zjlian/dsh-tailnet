@@ -141,7 +141,7 @@ dsh-tailnet/
 - 复审常见坑与防回归清单：[docs/LESSONS.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/LESSONS.md)。
 - Host 路由：`GET /__dsh_tailnet/state`（认证 + owner）、`POST /__dsh_tailnet/config`（认证 + owner）、`GET /__dsh_tailnet/info`（匿名）。
 - 发布：`.github/workflows/publish.yml` 在 push 到 `main` 或手动 `workflow_dispatch` 时运行；先经无 OIDC 权限的 `verify` job（`npm ci` / test / build / lint），版本未发布则经 GitHub OIDC Trusted Publishing 发布 npm，不需要 `NPM_TOKEN`。带 `-` 的版本发到 `next`。
-- 发布门禁只覆盖 Ubuntu 测试/lint；9 个 Windows-only 用例由 `ci.yml` 的 `windows-powershell` job 覆盖，但在 `verify` 中不运行、不阻塞发布。
+- 发布门禁只覆盖 Ubuntu 测试/lint/build 校验；9 个 Windows-only 用例由 `ci.yml` 的 `windows-powershell` job 覆盖，但在 `verify` 中不运行、不阻塞发布。
 - 发新版：分支上改代码并验证 → 提升 `package.json` 版本 → 开 PR → 合并到 `main` → 等 Actions 发布。
 
 ## 许可证
