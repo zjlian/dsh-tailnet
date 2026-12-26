@@ -569,6 +569,54 @@ test('central: valid members become hosts after filters, with exact URL/headers 
   assert.equal(JSON.stringify(result).includes(TOKEN), false)
 })
 
+test('central: multi-network self members are excluded even when adapter names cannot map to network ids', async (t) => {
+  const { dir } = makeDataDir(t, {
+    [`${NET_A}.conf`]: conf(NET_A, 'Net A'),
+    [`${NET_B}.conf`]: conf(NET_B, 'Net B'),
+  })
+  const fetchCalls = []
+  const fetchImpl = async (url) => {
+    fetchCalls.push(url)
+    if (url.includes(NET_A)) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          member({ nodeId: 'self-a', name: 'Self A', config: { ipAssignments: ['10.70.1.5'] } }),
+          member({ nodeId: 'peer-a', name: 'Peer A', config: { ipAssignments: ['10.70.1.9'] } }),
+        ],
+      }
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => [
+        member({ nodeId: 'self-b', name: 'Self B', config: { ipAssignments: ['10.80.1.5'] } }),
+        member({ nodeId: 'peer-b', name: 'Peer B', config: { ipAssignments: ['10.80.1.9'] } }),
+      ],
+    }
+  }
+  const result = await inspectZeroTier({
+    zerotierDataDir: dir,
+    interfaces: () => ({
+      'ZeroTier One': [{ family: 'IPv4', address: '10.70.1.5', netmask: '255.255.255.0' }],
+      'ZeroTier One 2': [{ family: 'IPv4', address: '10.80.1.5', netmask: '255.255.255.0' }],
+    }),
+    env: { ZEROTIER_CENTRAL_TOKEN: TOKEN },
+    apiBase: API_BASE,
+    config: { showOffline: true },
+    now: NOW,
+    fetchImpl,
+    platform: 'win32',
+  })
+  assert.equal(fetchCalls.length, 2)
+  // Adapter names lack the network-id suffix, so parsed networks stay ip-less;
+  // self-exclusion must still use the ZeroTier adapter addresses.
+  assert.deepEqual(result.zerotier.networks.map((network) => network.ips), [[], []])
+  assert.deepEqual(result.hosts.map((host) => host.name), ['Peer A', 'Peer B'])
+  assert.deepEqual(result.zerotier.central, { configured: true, ok: true, discovered: 2, error: null })
+})
+
 test('central: showOffline:false drops explicitly offline and stale-lastSeen members from hosts and discovered', async (t) => {
   const world = makeWorld(t, {
     config: { showOffline: false },
