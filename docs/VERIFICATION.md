@@ -73,7 +73,7 @@
 
 - **动态代码 ESLint 防线**（PR #45 ESLint 后续，安全加固）：`eslint.config.js` 新增 `no-eval`、`no-implied-eval`、`no-new-func` = error；`no-new-func` 无全局豁免；仅 3 处有意使用 `new Function` 的调用点（`scripts/build-client.mjs` 语法自检、`test/host/client-controller.test.mjs` 与 `test/host/hostview.test.mjs` 的假 DOM harness）用 `eslint-disable-next-line no-new-func -- 原因` 行内豁免。负对照：临时 `lib/host/__lint-probe__.js` 写 `eval(x)` / `new Function(...)` 各报 error（exit 1）；删除后 `npm run lint` 0 errors。无运行时改动；Windows 全量 **189/189**、build 后 `client.js` 无 diff。
 
-- **Windows PowerShell 测试探测稳定性**（PR #55 验证时发现）：3 个 Windows-only 测试原先各自以 5s 超时 `spawnSync('powershell.exe', … 'exit 0')` 探测可用性；并行跑全量测试时探测超时会被当成 `requires Windows PowerShell`，8 个 Windows 用例静默 skip（本地观察到 181 pass + 8 skipped、184+5、185+4）。修复：提取 `test/host/powershell-test-helper.mjs`，改用 `where.exe powershell.exe` 检查 PATH（不再冷启动 PowerShell 探测）；PowerShell 装了但起不来会让真实用例失败，不再静默漏测。Windows 全量连续 2 次 **189 pass / 0 skipped**；Linux 预期 180 pass + 9 skipped 不变；无运行时改动。
+- **Windows PowerShell 测试探测稳定性**（PR #55 验证时发现）：3 个 Windows-only 测试文件原先各自以 5s 超时 `spawnSync('powershell.exe', … 'exit 0')` 探测可用性；并行跑全量测试时探测超时会被当成 `requires Windows PowerShell`，对应文件的 Windows 用例静默 skip（三个文件共 9 个用例；本地观察到 181 pass + 8 skipped、184+5、185+4）。修复：提取 `test/host/powershell-test-helper.mjs`，改用 `where.exe powershell.exe` 检查 PATH（不再冷启动 PowerShell 探测）；PATH 中能找到 PowerShell 但跑不起来时，让真实用例失败，不再静默跳过。Windows 全量连续 2 次 **189 pass / 0 skipped**；Linux 预期 180 pass + 9 skipped 不变；无运行时改动。
 
 ### 未验证 / 限制
 
