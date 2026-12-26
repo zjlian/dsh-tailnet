@@ -444,7 +444,11 @@ function createTailnetHostView(options) {
     const markBackground = function (element) {
       if (!element || element === layer) return;
       for (const item of ctx.background) {
-        if (item.element === element) return;
+        if (item.element === element) {
+          // Re-added after being removed (and maybe cleared externally): inert it again.
+          try { item.element.inert = true; } catch (_) {}
+          return;
+        }
       }
       const item = { element: element, inert: !!element.inert };
       ctx.background.push(item);
