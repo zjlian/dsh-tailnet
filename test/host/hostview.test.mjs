@@ -222,3 +222,34 @@ test('client hostview: failed load can retry, ignores stale load rejection, and 
   await Promise.resolve()
   assert.deepEqual(h.releases, ['lease-1'])
 })
+
+test('client hostview: load errors never render the auto-login token', async () => {
+  const h = createHarness()
+  const token = 'T'.repeat(43)
+  const remoteUrl = 'http://10.70.1.9:3080/?token=' + token + '&dshHostView=1'
+  const view = h.createView()
+  await view.open({ id: 'host-token', name: 'Token host', remoteUrl })
+  const layer = h.body.querySelector('.dsh-tailnet-hostview')
+  const webview = h.body.querySelector('webview')
+  webview.autoResolve = false
+  webview.emit('dom-ready')
+  await sleep(180)
+  webview.pending[0].reject(new Error("ERR_CONNECTION_REFUSED (-102) loading '" + remoteUrl + "'"))
+  await Promise.resolve(); await Promise.resolve()
+  assert.equal(layer.getAttribute('data-phase'), 'error')
+  const fromRejection = layer.querySelector('[data-part="stateText"]').textContent
+  assert.equal(fromRejection.includes(token), false, 'token must not leak from loadURL rejection')
+  assert.match(fromRejection, /ERR_CONNECTION_REFUSED/)
+  assert.match(fromRejection, /token=\*\*\*/)
+
+  webview.emit('did-fail-load', {
+    errorCode: -102,
+    isMainFrame: true,
+    errorDescription: "ERR_CONNECTION_REFUSED loading '" + remoteUrl + "'",
+  })
+  const fromEvent = layer.querySelector('[data-part="stateText"]').textContent
+  assert.equal(fromEvent.includes(token), false, 'token must not leak from did-fail-load description')
+  assert.match(fromEvent, /ERR_CONNECTION_REFUSED/)
+  view.dispose()
+  await Promise.resolve()
+})
