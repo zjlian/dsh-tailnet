@@ -17,6 +17,7 @@ import { registerRoutes } from './lib/host/routes.js'
 import { version, dshVersion, instanceId, buildInfo } from './lib/host/info.js'
 import { inspectAll } from './lib/host/inspect.js'
 import { disposeAutoServe, ensureZeroTierWeb } from './lib/host/autoserve.js'
+import { resolveDesktopLoginToken } from './lib/host/desktoplogin.js'
 
 export const name = 'dsh-tailnet'
 
@@ -99,12 +100,13 @@ export function apply(ctx, config = {}, overrides) {
     onSaved: () => service.invalidate(),
   })
 
-  // Zero-config ZeroTier exposure (production, Windows): if this machine is on
-  // a ZeroTier network and nothing serves DSH Web on its ZeroTier address:3080
-  // yet, start the bundled DSH Web profile with the user's real DSH_HOME; when
-  // it answers, the firewall onboarding prompts/UAC only if the inbound rule
-  // is missing. Existing listeners are reused; never runs in tests (`overrides`
-  // is an object there); never blocks plugin activation.
+  // Zero-config ZeroTier exposure (production, Windows): publish this Desktop
+  // Host's own live WebServer on the ZeroTier address:3080 through an in-process
+  // reverse proxy (no second DSH process sharing DSH_HOME, so sessions stay in
+  // sync with the Desktop window). Firewall onboarding prompts/UAC only when the
+  // inbound rule is missing; the optional 3081 token endpoint serves this Host's
+  // own launch token to consenting peers. Never runs in tests (`overrides` is an
+  // object there) and never blocks plugin activation.
   let cancelAutoServe = null
   if (productionEntry && process.platform === 'win32') {
     try {
@@ -112,7 +114,14 @@ export function apply(ctx, config = {}, overrides) {
       let timer = setTimeout(() => {
         timer = null
         if (controller.signal.aborted) return
-        ensureZeroTierWeb({ env: process.env, signal: controller.signal }).catch(() => {})
+        let upstreamOrigin = ''
+        try { upstreamOrigin = ctx.webServer.getOrigin() } catch {}
+        ensureZeroTierWeb({
+          env: process.env,
+          signal: controller.signal,
+          upstreamOrigin,
+          getLoginToken: () => resolveDesktopLoginToken(ctx),
+        }).catch(() => {})
       }, 1500)
       if (timer && typeof timer.unref === 'function') timer.unref()
       cancelAutoServe = () => {
@@ -130,8 +139,8 @@ export function apply(ctx, config = {}, overrides) {
     if (cleaned) return
     cleaned = true
     // DSH awaits this disposer during shutdown (including the Desktop update
-    // handoff): cancel a pending/in-flight auto-start before stopping the DSH
-    // Web child this activation owns, so nothing can spawn after disposal.
+    // handoff): cancel a pending/in-flight proxy start and close the proxy and
+    // token endpoint this activation owns before the Host goes away.
     try { if (cancelAutoServe) cancelAutoServe() } catch {}
     try { disposeAutoServe() } catch {}
     disposeRoutes()
