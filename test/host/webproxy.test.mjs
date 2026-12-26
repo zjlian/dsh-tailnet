@@ -118,6 +118,29 @@ test('webproxy: strips Connection-named and fixed hop-by-hop headers, keeping Up
     upgrade: 'websocket',
     'sec-websocket-key': 'key',
   })
+  // Connection tokens are case-insensitive and may arrive as an array; every
+  // named field (including mixed-case Host) is removed.
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    Connection: ['Host', 'X-Mixed', 'keep-alive'],
+    Host: 'external:3080',
+    'X-MIXED': 'drop',
+    'X-Keep': 'end-to-end',
+  }), { 'x-keep': 'end-to-end' })
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    Connection: 'X-Hop, KEEP-ALIVE',
+    'x-hop': 'drop',
+    'X-Keep': 'end-to-end',
+  }), { 'x-keep': 'end-to-end' })
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    connection: ['Upgrade', 'X-Drop'],
+    upgrade: 'websocket',
+    'X-Drop': 'drop',
+    'X-Keep': 'end-to-end',
+  }, { keepUpgrade: true }), {
+    connection: 'Upgrade',
+    upgrade: 'websocket',
+    'x-keep': 'end-to-end',
+  })
 })
 
 test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cookies and redirects', async (t) => {
@@ -207,6 +230,27 @@ test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cooki
   assert.equal(connHostBody.headers['x-keep'], undefined)
   assert.equal(connHostBody.headers.origin, 'http://127.0.0.1:3080')
   assert.equal(connHostBody.headers.referer, 'http://127.0.0.1:3080/page')
+
+  // Connection can name end-to-end fields too: they must be stripped before
+  // Origin/Referer rewriting and must not reach upstream.
+  const connEndToEnd = await request({
+    port: proxy.port,
+    path: '/echo?conn=end-to-end',
+    headers: {
+      host: '10.70.1.5:3080',
+      connection: 'origin, referer, cookie, x-hop',
+      'x-hop': 'drop-request',
+      origin: 'http://10.70.1.5:3080',
+      referer: 'http://10.70.1.5:3080/page',
+      cookie: 'sid=test-cookie',
+    },
+  })
+  assert.equal(connEndToEnd.status, 200)
+  const connEndToEndBody = JSON.parse(connEndToEnd.body)
+  assert.equal(connEndToEndBody.headers.host, '127.0.0.1:3080')
+  for (const name of ['origin', 'referer', 'cookie', 'x-hop']) {
+    assert.equal(connEndToEndBody.headers[name], undefined, name + ' named in Connection must be dropped')
+  }
 
   const absolute = await request({ port: proxy.port, path: '/absolute', headers: { host: '10.70.1.5:3080' } })
   assert.equal(absolute.status, 302)
