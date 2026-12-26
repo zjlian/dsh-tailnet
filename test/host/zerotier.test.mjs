@@ -1305,6 +1305,76 @@ test('zt scan: auto-login merges into the Central host for the same peer instead
   assert.equal(all.zerotier.scan.found, 1)
 })
 
+test('zt scan: a scanned peer upgrades an offline Central member instead of duplicating it', async (t) => {
+  const world = makeWorld(t, {
+    members: [
+      member({ nodeId: 'a000000001', name: 'Sleepy', online: false, config: { ipAssignments: ['10.77.0.11'] } }),
+    ],
+    localIps: ['10.77.0.5'],
+  })
+  const token = 'C'.repeat(43)
+  const centralFetch = world.fetchImpl
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes(':3081/')) {
+      return { ok: true, status: 200, json: async () => ({ v: 1, token }) }
+    }
+    return centralFetch(url, init)
+  }
+  const result = await inspectZeroTier({
+    ...world.options,
+    zerotierScan: true,
+    scanAutoLogin: true,
+    scanProbe: async (ip) => ip === '10.77.0.11',
+    scanCache: new Map(),
+    fetchImpl,
+  })
+  const peers = result.hosts.filter((host) => host.ip === '10.77.0.11')
+  assert.equal(peers.length, 1, 'offline Central member and scan hit must stay a single peer')
+  assert.equal(peers[0].id, `zt:${NET_A}:a000000001`, 'Central identity is kept')
+  assert.equal(peers[0].name, 'Sleepy')
+  assert.equal(peers[0].online, true, 'a successful subnet probe proves the peer is online')
+  assert.equal(peers[0].autoLogin, true)
+  const remote = new URL(peers[0].remoteUrl)
+  assert.equal(remote.searchParams.get('token'), token)
+  assert.equal(remote.searchParams.get('dshHostView'), '1')
+  assert.equal(result.zerotier.central.discovered, 1)
+  assert.equal(result.zerotier.scan.found, 1)
+})
+
+test('zt scan: a scan hit without an auto-login token still merges into the Central host', async (t) => {
+  const world = makeWorld(t, {
+    members: [
+      member({ nodeId: 'a000000001', name: 'Charlie', config: { ipAssignments: ['10.77.0.11'] } }),
+    ],
+    localIps: ['10.77.0.5'],
+  })
+  const centralFetch = world.fetchImpl
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes(':3081/')) {
+      return { ok: false, status: 403, json: async () => ({ error: 'consent-required' }) }
+    }
+    return centralFetch(url, init)
+  }
+  const result = await inspectZeroTier({
+    ...world.options,
+    zerotierScan: true,
+    scanAutoLogin: true,
+    scanProbe: async (ip) => ip === '10.77.0.11',
+    scanCache: new Map(),
+    fetchImpl,
+  })
+  const peers = result.hosts.filter((host) => host.ip === '10.77.0.11')
+  assert.equal(peers.length, 1, 'consent denied must not duplicate the Central host')
+  assert.equal(peers[0].id, `zt:${NET_A}:a000000001`)
+  assert.equal(peers[0].name, 'Charlie')
+  assert.equal(peers[0].online, true)
+  assert.equal('autoLogin' in peers[0], false)
+  assert.equal(peers[0].remoteUrl, 'http://10.77.0.11:3080/?dshHostView=1')
+  assert.equal(result.zerotier.central.discovered, 1)
+  assert.equal(result.zerotier.scan.found, 1)
+  assert.equal(JSON.stringify(result).includes('token='), false)
+})
+
 test('zt scan: scan.found counts only subnet-probed hosts, not Central-only members', async (t) => {
   const missing = path.join(tempRoot(t), 'missing')
   const world = makeWorld(t, {
