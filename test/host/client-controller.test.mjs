@@ -1,0 +1,146 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+function hostState(config) {
+  return {
+    product: 'dsh-tailnet',
+    hosts: [],
+    config: {
+      refreshSeconds: 20, autoDiscover: true, showOffline: true, confirmBeforeOpen: true,
+      manualHosts: [], servePort: 3080, ...config,
+    },
+  }
+}
+
+function response(data, { ok = true, status = 200 } = {}) {
+  return { ok, status, json: async () => data }
+}
+
+function createHarness(fetchImpl) {
+  const timers = new Set()
+  const window = {
+    setTimeout(fn, ms) {
+      const id = setTimeout(() => { timers.delete(id); fn() }, ms)
+      timers.add(id)
+      return id
+    },
+    clearTimeout(id) { timers.delete(id); clearTimeout(id) },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const document = {
+    visibilityState: 'visible',
+    addEventListener() {},
+    removeEventListener() {},
+    body: { appendChild() {}, removeChild() {} },
+    createElement() { return { className: '', setAttribute() {}, style: {}, parentElement: null } },
+  }
+  const source = ['i18n.js', 'hostview.js', 'controller.js']
+    .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
+    .join('\n')
+  const api = new Function('window', 'document', 'fetch', 'CustomEvent', source + '\n;return { createTailnetController };')(window, document, fetchImpl, class {})
+  const locale = { bind: () => (key) => key, getLocale: () => ({ active: 'zh' }) }
+  const controller = api.createTailnetController({ locale })
+  return {
+    controller,
+    cleanup() {
+      for (const id of timers) clearTimeout(id)
+      timers.clear()
+      controller.dispose()
+    },
+  }
+}
+
+test('client controller: forced refresh supersedes a stale in-flight poll', async () => {
+  const first = deferred()
+  const second = deferred()
+  let gets = 0
+  const h = createHarness(async (url) => {
+    assert.equal(url, '/__dsh_tailnet/state')
+    gets += 1
+    return response(await (gets === 1 ? first.promise : second.promise))
+  })
+  try {
+    const stalePromise = h.controller.refresh()
+    assert.equal(h.controller.refresh(), stalePromise, 'non-forced calls share the active refresh')
+    assert.equal(gets, 1)
+    const forcedPromise = h.controller.refresh({ force: true })
+    assert.equal(gets, 2, 'a forced refresh starts a new GET even while one is pending')
+    assert.notEqual(forcedPromise, stalePromise)
+    second.resolve(hostState({ refreshSeconds: 5 }))
+    await forcedPromise
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5)
+    first.resolve(hostState({ refreshSeconds: 20 }))
+    await stalePromise
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5, 'stale result must not overwrite forced state')
+  } finally { h.cleanup() }
+})
+
+test('client controller: a successful save forces a fresh GET instead of joining the pre-save poll', async () => {
+  const stale = deferred()
+  const fresh = deferred()
+  const saved = deferred()
+  const stateResponses = [stale.promise, fresh.promise]
+  const requests = []
+  const h = createHarness(async (url, init) => {
+    requests.push({ url, method: init.method })
+    if (url === '/__dsh_tailnet/config') {
+      await saved.promise
+      return response({ ok: true })
+    }
+    assert.equal(url, '/__dsh_tailnet/state')
+    return response(await stateResponses.shift())
+  })
+  try {
+    const oldRefresh = h.controller.refresh()
+    const savePromise = h.controller.saveConfig({ refreshSeconds: 5 })
+    assert.deepEqual(requests.map((r) => r.method), ['GET', 'POST'])
+    saved.resolve()
+    const deadline = Date.now() + 1000
+    while (requests.filter((r) => r.url === '/__dsh_tailnet/state').length < 2 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(requests.filter((r) => r.url === '/__dsh_tailnet/state').length, 2, 'save must not join the pre-save GET')
+    fresh.resolve(hostState({ refreshSeconds: 5 }))
+    assert.deepEqual(await savePromise, { ok: true })
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5)
+    stale.resolve(hostState({ refreshSeconds: 20 }))
+    await oldRefresh
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5, 'late pre-save poll must not revert the saved config')
+  } finally { h.cleanup() }
+})
+
+test('client controller: lost save response polls fresh state and ignores the older in-flight poll', async () => {
+  const stale = deferred()
+  let gets = 0
+  const h = createHarness(async (url) => {
+    if (url === '/__dsh_tailnet/config') throw new Error('connection dropped while the plugin restarted')
+    gets += 1
+    if (gets === 1) return response(hostState({ refreshSeconds: 20 }))
+    if (gets === 2) return response(await stale.promise)
+    return response(hostState({ refreshSeconds: 5 }))
+  })
+  try {
+    await h.controller.refresh()
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 20)
+    const oldRefresh = h.controller.refresh()
+    const savePromise = h.controller.saveConfig({ refreshSeconds: 5 })
+    assert.deepEqual(await savePromise, { ok: true })
+    assert.equal(gets, 3, 'fallback should confirm the saved config with a forced refresh')
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5)
+    stale.resolve(hostState({ refreshSeconds: 20 }))
+    await oldRefresh
+    assert.equal(h.controller.getState().state.config.refreshSeconds, 5, 'stale pre-save poll must not overwrite the fallback result')
+  } finally { h.cleanup() }
+})
