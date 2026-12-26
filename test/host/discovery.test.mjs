@@ -97,8 +97,8 @@ test('parseStatusJson: 64-bit UserID and numeric User.ID survive as canonical st
   const wrapped = wrapBigUserIds('{"ID":"n1","UserID": 42}')
   assert.equal(JSON.parse(wrapped).ID, 'n1')
   assert.equal(JSON.parse(wrapped).UserID, '42')
-  // Keep the lookahead's bracket terminator: reducing the character class
-  // when clearing a useless escape once dropped `]` and silently changed behavior.
+  // Synthetic/malformed inputs directly exercise the lookahead's bracket
+  // terminator: clearing a useless escape once dropped `]` and changed behavior.
   assert.equal(wrapBigUserIds('{"UserID": 42]'), '{"UserID": "42"]')
   assert.equal(wrapBigUserIds('{"ID": 7]'), '{"ID": "7"]')
   assert.throws(() => parseStatusJson(''))

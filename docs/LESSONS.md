@@ -58,7 +58,7 @@
 
 ## 9. PR #45–#50 复审补充
 
-- **修 lint 发现要保留原语义。** PR #45 为消除 `no-useless-escape`，把 `discovery.js` 的 `(?=\s*[,\}\]])` 一起改成了 `(?=\s*[,}])`，看似只删反斜杠，实际把 `]` 也从字符类里删了；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`，保留 `\]`）。做法：字符类只删多余的反斜杠本身，不改变成员集合；`wrapBigUserIds` 已加 `]` 分隔符断言。
+- **修 lint 发现要保留原语义。** PR #45 初版为消除 `no-useless-escape`，把 `discovery.js` 的 `(?=\s*[,\}\]])` 一起改成了 `(?=\s*[,}])`，看似只删反斜杠，实际把 `]` 也从字符类里删了；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`，保留 `\]`）。做法：字符类只删多余的反斜杠本身，不改变成员集合；`wrapBigUserIds` 已加 `]` 分隔符断言。
 - **lockfile 要锁官方源。** 本地生成的 `package-lock.json` 会带当前 npm registry（PR #45 初版全是 `registry.npmmirror.com`）。入仓前让所有 `resolved` 指向 `https://registry.npmjs.org/`，并用全新 npm cache 实跑 `npm ci`；reviewer 会逐包核对版本与 integrity 未变。
 - **workflow 顶层 `permissions` 会授予所有 job。** 发布链路的 `id-token: write` 只放在 `publish` job（`verify` 继承 `contents: read`），checkout 设 `persist-credentials: false`；发布前加无 OIDC 的 `verify` job 跑 `npm ci`/test/build/lint（PR #48/#49），并写清它只覆盖 Ubuntu、不含 Windows-only 用例。
 - **模态打开后 DOM 仍会变。** 只对打开时的 `body` 子节点设 `inert` 会漏掉后续 portal；用 MutationObserver 跟踪新增并在关闭时 disconnect、按原值恢复（#46）。已记录节点被外部清 `inert` 后移除重插也要重新设 `inert`；回归测试要断言 observer disconnect（#47）。
