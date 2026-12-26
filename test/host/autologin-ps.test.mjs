@@ -30,10 +30,10 @@ function promptFlowProbe(elevatedCommand) {
 
 function runPowerShellProbe(probe, name, consentFile) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-ps-'))
-  const file = path.join(dir, name + '.ps1')
-  fs.writeFileSync(file, probe, 'utf8')
   try {
-    return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], {
+    return spawnSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShellCommand(probe),
+    ], {
       encoding: 'utf8', timeout: 15000, windowsHide: true,
       env: { ...process.env, DSH_TAILNET_CONSENT_FILE: consentFile, TEMP: dir, TMP: dir },
     })

@@ -102,15 +102,9 @@ function promptFlowProbe(elevatedCommand) {
 }
 
 function runPowerShellProbe(probe, name) {
-  const file = path.join(os.tmpdir(), 'dsh-tailnet-' + name + '-' + process.pid + '-' + Date.now() + '.ps1')
-  fs.writeFileSync(file, probe, 'utf8')
-  try {
-    return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], {
-      encoding: 'utf8', timeout: 15000, windowsHide: true,
-    })
-  } finally {
-    try { fs.rmSync(file, { force: true }) } catch {}
-  }
+  return spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShellCommand(probe),
+  ], { encoding: 'utf8', timeout: 15000, windowsHide: true })
 }
 
 test('firewall: Windows PowerShell prompt passes the encoded payload and never passes -File', {
