@@ -208,6 +208,26 @@ function tailnetRedactUrl(raw) {
   }
 }
 
+/**
+ * Electron/WebView error messages can embed the failing URL, and a ZeroTier
+ * auto-login URL carries its bearer token in the query. Never render that raw:
+ * redact credential query values (in URLs or bare query fragments), collapse
+ * whitespace and bound the diagnostic text shown on the error card.
+ */
+function tailnetSafeErrorDetail(raw) {
+  const text = typeof raw === 'string' ? raw : '';
+  if (!text) return '';
+  const withUrls = text.replace(/https?:\/\/[^\s"'<>]+/gi, function (value) {
+    return tailnetRedactUrl(value);
+  });
+  const redacted = withUrls.replace(
+    /([?&#](?:token|secret|api[_-]?key|key|auth)=)[^&#\s"'<>]*/gi,
+    '$1***'
+  );
+  const collapsed = redacted.replace(/\s+/g, ' ').trim();
+  return collapsed.length > 240 ? collapsed.slice(0, 240) + '…' : collapsed;
+}
+
 function showTailnetConfirm(host, t) {
   return new Promise(function (resolve) {
     const previousFocus = document.activeElement;
@@ -364,7 +384,7 @@ function createTailnetHostView(options) {
       statusText = t('hostview.status.ready');
     } else if (phase === 'error') {
       const code = info && typeof info.code === 'number' ? info.code : 0;
-      const detail = info && info.reason ? String(info.reason) : '';
+      const detail = info && info.reason ? tailnetSafeErrorDetail(info.reason) : '';
       q('stateTitle').textContent = t('hostview.failedTitle');
       q('stateText').textContent = tailnetHostViewErrorText(code, t) + (detail ? ' ' + detail : '');
       q('stateHint').textContent = t('hostview.failedHint');
