@@ -63,6 +63,8 @@
 
 - **hostview 动态背景节点 reinsert / observer 清理回归**（PR #46 复审后续）：关闭时 disconnect 与「已记录节点被外部清掉 inert 后重插」原先无自动化。修复：`markBackground` 命中已记录元素时再次设 `inert = true`（保留首次记录的原值，不覆盖原状态）；新增 1 个 hostview 用例断言 close 后 fake observer `active=false`/`target=null`，且被外部 `inert=false` 后移除重插的节点会重新 inert、关闭仍恢复原始非 inert。hostview 8/8、Windows 全量 **189/189**，Linux 预期 180 pass + 9 Windows-only skipped，`client.js` 重建。仍仅观察 body 直接子节点；未做真实读屏/Electron E2E。
 
+- **发布前门禁补 lint/测试**（PR #45 复审后续）：`.github/workflows/publish.yml` 原来只有 `publish` job；新增无 `id-token` 权限的 `verify` job（`npm ci` → `npm test` → 重建并校验 `client.js` → `npm run lint`），`publish` 加 `needs: verify`，避免带 lint/test 回归的 main 直接进入发布；publish job 保留原 OIDC 权限与 `prepublishOnly` 的 build+test。README 注明 lint/测试用 Node 24，并说明 verify 门禁。无运行时/测试改动，Windows 全量 **189/189**、Linux 预期 180 pass + 9 Windows-only skipped 沿用 PR #47；workflow 已做 YAML 解析检查，未在本 PR 触发真实 npm 发布/Trusted Publishing（需后续版本 bump 验证）。
+
 ### 未验证 / 限制
 
 - 真实 ZeroTier Central 账号；两台物理机的 ZeroTier 跨机发现、自动启动、防火墙/UAC、双向免配对打开已实测（见上），但个别项目子目录的远程文件读取仍受远端 DSH/OS 权限影响。
