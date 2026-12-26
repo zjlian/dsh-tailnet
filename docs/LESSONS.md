@@ -32,6 +32,8 @@
 - 注意 PowerShell 函数返回值：`Write-Output` 会污染返回值（例如 `$proc = Start-ElevatedProcess ...`）；测试 stub 用 `[Console]::Out.WriteLine`。
 - 换行用 `[Environment]::NewLine`；正则/字符串里的反斜杠按 PowerShell 语义实际跑过再提交。
 
+- **skip 探测不要依赖可能超时的 PowerShell 冷启动。** 三处 Windows-only 测试原先用 5s `spawnSync('powershell.exe', … 'exit 0')` 判断能不能跑；并发测试负载下冷启动超时 → 3 个文件都判定 `windowsPowerShell=false` → 8 个 Windows 用例静默 skip（本地观察到 181+8 / 184+5 / 185+4）。现在共享 `test/host/powershell-test-helper.mjs` 用 `where.exe powershell.exe` 查 PATH；可执行文件存在但跑不起来应让真实测试失败，不能悄悄跳过。
+
 ## 5. 代理、头部与 URL 的顺序
 
 - 先清理 hop-by-hop 头再改写 Host/Origin/Referer；否则恶意 `Connection: host` 会把刚注入的头删掉（PR #24）。

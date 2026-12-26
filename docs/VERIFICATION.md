@@ -71,7 +71,9 @@
 
 - **设置开关命中区**（UX 评审 P2 后续）：开关视觉仍 36×20，但原先点击文字区域不会切换、按钮自身命中区只有 36×20。修复：文本区改为 `<label htmlFor>` 关联开关（字段标签/提示改用 span，CSS 保持块级布局与外观），`.tn-switch::before` 加不可见 `inset:-4px -6px` 扩大可点击区域（视觉 36×20 不变）；`role=switch`、`aria-checked`、`aria-label`、`aria-describedby` 不变。reviewer 后续建议的禁用态 cursor 也补齐：`.tn-toggleRow:has(.tn-switch:disabled) .tn-toggleText { cursor: default; }`。验证：隔离 Chromium fixture 实测视觉仍 36×20，`elementFromPoint` 在按钮左侧 5px / 下方 3px 仍命中按钮，点击 `<label>` 后 `aria-checked` false→true；reviewer 与独立 reviewer 用 headless Edge/Chromium 对真实 CSS+DOM 复刻点击/hit-test（label 文本与 hint 各触发 1 次、button 直接点击 1 次、gap 不误触、disabled 时 0 次）。Windows 全量 **189/189**、lint 0 errors、build 后 `client.js` 一致；未在真实 DSH 设置面板做视觉/E2E 截图；settings 无 React 测试 harness，未新增单测。
 
-- **动态代码 ESLint 防线**（PR #45 ESLint 后续，安全加固）：`eslint.config.js` 新增 `no-eval`、`no-implied-eval`、`no-new-func` = error；仅对 `scripts/**/*.mjs`、`test/**/*.mjs` 关闭 `no-new-func`（bundle 语法自检与 Node 假 DOM harness 有意使用 `new Function`）。负对照：临时 `lib/host/__lint-probe__.js` 写 `eval(x)` / `new Function(...)` 各报 error（exit 1）；删除后 `npm run lint` 0 errors。无运行时改动；Windows 全量 **189/189**、build 后 `client.js` 无 diff。
+- **动态代码 ESLint 防线**（PR #45 ESLint 后续，安全加固）：`eslint.config.js` 新增 `no-eval`、`no-implied-eval`、`no-new-func` = error；`no-new-func` 无全局豁免；仅 3 处有意使用 `new Function` 的调用点（`scripts/build-client.mjs` 语法自检、`test/host/client-controller.test.mjs` 与 `test/host/hostview.test.mjs` 的假 DOM harness）用 `eslint-disable-next-line no-new-func -- 原因` 行内豁免。负对照：临时 `lib/host/__lint-probe__.js` 写 `eval(x)` / `new Function(...)` 各报 error（exit 1）；删除后 `npm run lint` 0 errors。无运行时改动；Windows 全量 **189/189**、build 后 `client.js` 无 diff。
+
+- **Windows PowerShell 测试探测稳定性**（PR #55 验证时发现）：3 个 Windows-only 测试原先各自以 5s 超时 `spawnSync('powershell.exe', … 'exit 0')` 探测可用性；并行跑全量测试时探测超时会被当成 `requires Windows PowerShell`，8 个 Windows 用例静默 skip（本地观察到 181 pass + 8 skipped、184+5、185+4）。修复：提取 `test/host/powershell-test-helper.mjs`，改用 `where.exe powershell.exe` 检查 PATH（不再冷启动 PowerShell 探测）；PowerShell 装了但起不来会让真实用例失败，不再静默漏测。Windows 全量连续 2 次 **189 pass / 0 skipped**；Linux 预期 180 pass + 9 skipped 不变；无运行时改动。
 
 ### 未验证 / 限制
 
