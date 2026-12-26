@@ -79,6 +79,8 @@
 
 - **i18n 字典对等性回归**（文案/UI 健壮性）：`src/client/i18n.js`（48 键）与 `src/client/settings.js`（217 键）的 EN/ZH key、占位符此前无自动化校验；字面量 `t('…')` 调用共 186 处（162 个不同 key）也可能写错 key。新增 `test/host/i18n.test.mjs`：解析 4 个字典对象，断言 EN/ZH key 集合一致、文案非空、占位符集合一致，并断言 4 个 client fragment 中所有字面量 `t('…')` key 都存在于字典（当前 186 处）。负对照：把 `confirm.body` 的 `{name}` 改成 `{nombre}` 后测试失败（`placeholder mismatch`）。新增 1 个用例：Windows 全量 **190/190**（原 189），Linux 预期 181 pass + 9 skipped；PR #59 复审后续：同一用例增加重复 key 断言——从源码文本按行首或逗号后的 `"key":` 统计声明 key 数（同一行多个 key 也能发现），再与对象字面量求值后的 `Object.keys` 数比较，不等即报 `duplicate dictionary keys`（临时复制一条 `settings.title`、以及同一行内重复追加 `settings.title` 均失败，恢复后通过）；当前 4 个字典 raw/unique 为 48/48、217/217，用例数与总数不变。无运行时改动，build 后 `client.js` 无 diff。
 
+- **state 路由 handler 自身 fallback / 500 分支回归**（覆盖率抽查后续）：此前 `createStateHandler` 的 `getState()` 抛错 → `getFallbackState()`，以及 fallback 也抛错 → 500 `internal-error` 两个分支未覆盖（正常 `startApp` 测试里 service 已吞掉 inspection 错误，走不到 handler catch）。在现有 state inspection 异常用例末尾追加直接 handler 断言（fake service + captureResponse）：fallback 正常时返回 200 + fallback JSON，headers 仍 `no-store`/`nosniff`；fallback 抛错时返回 500 `internal-error` 且不泄露异常文本。`routes` 测试单跑时 routes.js 行覆盖 92.00%（此前全量 88.73%，未覆盖 104–109、111–113）；用例总数仍 190（同一用例内追加），Windows 190/190、lint 0 errors、build 后 `client.js` 无 diff。
+
 ### 未验证 / 限制
 
 - 真实 ZeroTier Central 账号；两台物理机的 ZeroTier 跨机发现、自动启动、防火墙/UAC、双向免配对打开已实测（见上），但个别项目子目录的远程文件读取仍受远端 DSH/OS 权限影响。
