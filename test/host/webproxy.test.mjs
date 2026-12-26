@@ -188,6 +188,26 @@ test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cooki
   assert.equal(echoBody.headers.referer, 'http://127.0.0.1:3080/page?a=1')
   assert.equal(echoBody.headers.cookie, 'dsh-auth-abc=value')
 
+  // A malformed Connection: host must not delete the Host this proxy injects;
+  // Connection-named fields are stripped before Host/Origin/Referer rewrite.
+  const connHost = await request({
+    port: proxy.port,
+    path: '/echo?conn=host',
+    headers: {
+      host: '10.70.1.5:3080',
+      connection: 'host, x-keep',
+      'x-keep': 'drop-request',
+      origin: 'http://10.70.1.5:3080',
+      referer: 'http://10.70.1.5:3080/page',
+    },
+  })
+  assert.equal(connHost.status, 200)
+  const connHostBody = JSON.parse(connHost.body)
+  assert.equal(connHostBody.headers.host, '127.0.0.1:3080')
+  assert.equal(connHostBody.headers['x-keep'], undefined)
+  assert.equal(connHostBody.headers.origin, 'http://127.0.0.1:3080')
+  assert.equal(connHostBody.headers.referer, 'http://127.0.0.1:3080/page')
+
   const absolute = await request({ port: proxy.port, path: '/absolute', headers: { host: '10.70.1.5:3080' } })
   assert.equal(absolute.status, 302)
   assert.equal(absolute.headers.location, 'http://10.70.1.5:3080/elsewhere?x=1')
@@ -233,7 +253,7 @@ test('webproxy: forwards WebSocket upgrades with same-origin rewritten handshake
       host: '127.0.0.1', port: proxy.port, path: '/ws', agent: false,
       headers: {
         host: '10.70.1.5:3080',
-        connection: 'Upgrade, x-drop',
+        connection: 'Upgrade, host, x-drop',
         upgrade: 'websocket',
         origin: 'http://10.70.1.5:3080',
         'x-drop': 'drop-me',
