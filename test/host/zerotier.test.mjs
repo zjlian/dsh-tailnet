@@ -858,7 +858,6 @@ test('inspectAll: without running ZeroTier, Tailscale hosts/notices are unchange
 })
 
 test('inspectAll: running ZeroTier hosts are appended after Tailscale/manual/local hosts', async (t) => {
-  const missing = path.join(tempRoot(t), 'missing')
   const world = makeWorld(t, {
     members: [
       member({ nodeId: 'a000000001', name: 'zt-alpha', config: { ipAssignments: ['10.77.0.11'] } }),

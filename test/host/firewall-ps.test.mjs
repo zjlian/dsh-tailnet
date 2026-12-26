@@ -101,7 +101,7 @@ function promptFlowProbe(elevatedCommand) {
   return lines.slice(0, cut).join('\r\n') + '\r\n' + stubs.join('\r\n') + '\r\n' + lines.slice(cut).join('\r\n') + '\r\n'
 }
 
-function runPowerShellProbe(probe, name) {
+function runPowerShellProbe(probe, _name) {
   return spawnSync('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShellCommand(probe),
   ], { encoding: 'utf8', timeout: 15000, windowsHide: true })

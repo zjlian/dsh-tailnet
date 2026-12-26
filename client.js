@@ -114,17 +114,6 @@ window.__ModuleLoader__.load({
       'hostview.err.generic': '远端页面加载失败（错误 {code}）。',
     };
 
-    function tailnetTranslate(table, key, vars) {
-      let text = table[key];
-      if (typeof text !== 'string') text = key;
-      if (vars && typeof vars === 'object') {
-        for (const name of Object.keys(vars)) {
-          text = text.split('{' + name + '}').join(String(vars[name]));
-        }
-      }
-      return text;
-    }
-
     /* ---- src/client/icons.js ---- */
     /* Small original line icons shared by the injected sidebar and the host view. */
 
@@ -1873,7 +1862,7 @@ window.__ModuleLoader__.load({
 
       function errorText(value) {
         if (value == null || value === '') return '';
-        let text = '';
+        let text;
         if (typeof value === 'string') text = value;
         else if (typeof value.message === 'string') text = value.message;
         else {
@@ -2015,7 +2004,7 @@ window.__ModuleLoader__.load({
             errors.push(t('settings.manualHosts.errUrl', { line: lineNo }));
             continue;
           }
-          let parsed = null;
+          let parsed;
           try { parsed = new URL(url); } catch (_) { parsed = null; }
           if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
             errors.push(t('settings.manualHosts.errUrl', { line: lineNo }));
@@ -2069,7 +2058,7 @@ window.__ModuleLoader__.load({
         if (typeof c.getState !== 'function') {
           return { status: 'error', state: null, error: t('settings.controllerUnavailable'), refreshedAt: null, settingsOpen: false };
         }
-        let raw = null;
+        let raw;
         try { raw = c.getState(); } catch (error) {
           return { status: 'error', state: null, error: errorText(error) || t('settings.controllerUnavailable'), refreshedAt: null, settingsOpen: false };
         }
@@ -2634,7 +2623,7 @@ window.__ModuleLoader__.load({
         }
 
         function copyText(key, text) {
-          let clipboard = null;
+          let clipboard;
           try { clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null; } catch (_) { clipboard = null; }
           if (!clipboard || typeof clipboard.writeText !== 'function') return;
           let request;
@@ -3876,7 +3865,6 @@ window.__ModuleLoader__.load({
           '</div>',
         ].join('\n');
         const q = function (part) { return layer.querySelector('[data-part="' + part + '"]'); };
-        const backBtn = layer.querySelector('[data-dsh-tailnet="back"]');
         q('backLabel').textContent = t('hostview.back');
         q('hostName').textContent = name;
         q('hostName').title = host.dnsName || host.hostName || name;
@@ -4006,9 +3994,9 @@ window.__ModuleLoader__.load({
         try { guestOrigin = new URL(remoteUrl).origin; } catch (_) {}
         const seedGuestHostViewMarker = function () {
           if (ctx.closed || current !== ctx || !ctx.remoteNavStarted || !ctx.webview || !guestOrigin) return;
-          let url = '';
+          let url;
           try { url = ctx.webview.getURL(); } catch (_) { return; }
-          let origin = '';
+          let origin;
           try { origin = new URL(url).origin; } catch (_) { return; }
           if (origin !== guestOrigin) return;
           try {
@@ -4293,7 +4281,7 @@ window.__ModuleLoader__.load({
               const a = left[i] || {};
               const b = right[i] || {};
               if (String(a.name || '') !== String(b.name || '')) return false;
-              let aUrl = '', bUrl = '';
+              let aUrl, bUrl;
               try { aUrl = new URL(String(a.url || '')).href; } catch (_) { aUrl = String(a.url || ''); }
               try { bUrl = new URL(String(b.url || '')).href; } catch (_) { bUrl = String(b.url || ''); }
               if (aUrl !== bUrl) return false;
@@ -4316,7 +4304,7 @@ window.__ModuleLoader__.load({
           }
         }
         const before = snapshot.state ? snapshot.state.config : null;
-        let response = null;
+        let response;
         let data = null;
         try {
           response = await fetch('/__dsh_tailnet/config', {
@@ -4398,7 +4386,7 @@ window.__ModuleLoader__.load({
         const confirmBeforeOpen = !snapshot.state || !snapshot.state.config || snapshot.state.config.confirmBeforeOpen !== false;
         if (confirmBeforeOpen) {
           confirmPending = true;
-          let accepted = false;
+          let accepted;
           try { accepted = await showTailnetConfirm(host, boundT); } finally { confirmPending = false; }
           if (!accepted || disposed) return;
           if (hostView && hostView.isOpen()) return;

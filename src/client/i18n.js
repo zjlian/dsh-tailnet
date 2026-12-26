@@ -106,14 +106,3 @@ const TAILNET_ZH = {
   'hostview.err.network': '网络不可用。',
   'hostview.err.generic': '远端页面加载失败（错误 {code}）。',
 };
-
-function tailnetTranslate(table, key, vars) {
-  let text = table[key];
-  if (typeof text !== 'string') text = key;
-  if (vars && typeof vars === 'object') {
-    for (const name of Object.keys(vars)) {
-      text = text.split('{' + name + '}').join(String(vars[name]));
-    }
-  }
-  return text;
-}
