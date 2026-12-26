@@ -146,7 +146,7 @@ function createHarness() {
   const source = ['i18n.js', 'icons.js', 'hostview.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
-  const api = new Function('window', 'document', 'CustomEvent', source + '\n;return { createTailnetHostView, tailnetTranslate, TAILNET_EN };')(window, document, FakeCustomEvent)
+  const api = new Function('window', 'document', 'CustomEvent', source + '\n;return { createTailnetHostView, tailnetTranslate, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent)
   return {
     api,
     body,
@@ -252,4 +252,48 @@ test('client hostview: load errors never render the auto-login token', async () 
   assert.match(fromEvent, /ERR_CONNECTION_REFUSED/)
   view.dispose()
   await Promise.resolve()
+})
+
+test('client hostview: shared secret-key redaction covers key/auth, bare fragments, non-string reasons and truncation', () => {
+  const h = createHarness()
+  const { tailnetSafeErrorDetail, tailnetRedactUrl } = h.api
+  for (const key of ['token', 'secret', 'api_key', 'api-key', 'key', 'auth']) {
+    const url = 'http://10.70.1.9:3080/?' + key + '=S3CR3T&x=1'
+    const redacted = tailnetRedactUrl(url)
+    assert.equal(redacted.includes('S3CR3T'), false, key + ' value must be redacted')
+    assert.equal(redacted.includes(key + '=***'), true, key + ' key must keep its shape')
+    assert.equal(redacted.includes('x=1'), true, 'unrelated query params stay readable')
+  }
+  // URL parsing fails for malformed input; the fallback must share the same
+  // key rules (old fallback only covered token/secret/api[_-]?key).
+  const malformed = tailnetRedactUrl('http://[bad/?key=K1&auth=A2&x=ok')
+  assert.equal(malformed.includes('K1'), false)
+  assert.equal(malformed.includes('A2'), false)
+  assert.equal(malformed.includes('key=***'), true)
+  assert.equal(malformed.includes('auth=***'), true)
+  assert.equal(malformed.includes('x=ok'), true)
+
+  const pairs = [['token', 'T1'], ['secret', 'S2'], ['api_key', 'A3'], ['key', 'K4'], ['auth', 'A5']]
+  const bare = 'failure at /?' + pairs.map(([key, leak]) => key + '=' + leak).join('&') + '&x=ok'
+  const fromBare = tailnetSafeErrorDetail(bare)
+  for (const [key, leak] of pairs) {
+    assert.equal(fromBare.includes(leak), false, leak + ' must not leak')
+    assert.equal(fromBare.includes(key + '=***'), true, key + ' key must keep its shape')
+  }
+  assert.equal(fromBare.includes('x=ok'), true)
+
+  // Error objects and { message } reasons are sanitized instead of discarded.
+  const fromError = tailnetSafeErrorDetail(new Error("load failed for 'http://10.70.1.9:3080/?token=T1'"))
+  assert.match(fromError, /load failed/)
+  assert.equal(fromError.includes('T1'), false)
+  assert.match(fromError, /token=\*\*\*/)
+  const fromObject = tailnetSafeErrorDetail({ message: 'failure at http://h/?secret=S2' })
+  assert.match(fromObject, /^failure at/)
+  assert.equal(fromObject.includes('S2'), false)
+  assert.equal(tailnetSafeErrorDetail(null), '')
+  assert.equal(tailnetSafeErrorDetail({}), '')
+
+  const long = tailnetSafeErrorDetail('x'.repeat(300))
+  assert.equal(long.length, 241)
+  assert.equal(long.endsWith('…'), true)
 })
