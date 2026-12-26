@@ -19,8 +19,13 @@ function dictionary(source, name) {
   const open = source.indexOf('{', start)
   const close = source.indexOf('\n};', open)
   assert.ok(close > open, `unterminated dictionary ${name}`)
+  const literal = source.slice(open, close + 2)
+  const declaredKeys = [...literal.matchAll(/^\s*['"]([^'"]+)['"]\s*:/gm)].map((match) => match[1])
   // eslint-disable-next-line no-new-func -- evaluate a plain object literal from a client fragment
-  return new Function(`return (${source.slice(open, close + 2)})`)()
+  const value = new Function(`return (${literal})`)()
+  // Object literals silently keep the last duplicate key; compare before evaluation.
+  assert.equal(Object.keys(value).length, declaredKeys.length, `${name}: duplicate dictionary keys`)
+  return value
 }
 
 function placeholderNames(text) {
