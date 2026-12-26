@@ -146,13 +146,15 @@ function createHarness() {
   const source = ['i18n.js', 'icons.js', 'hostview.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
-  const api = new Function('window', 'document', 'CustomEvent', source + '\n;return { createTailnetHostView, tailnetTranslate, TAILNET_EN };')(window, document, FakeCustomEvent)
+  const api = new Function('window', 'document', 'CustomEvent', source + '\n;return { createTailnetHostView, tailnetTranslate, TAILNET_EN, STALE_AUTH_PAGE_PROBE };')(window, document, FakeCustomEvent)
   return {
     api,
     body,
     releases,
     t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars),
-    createView() { return api.createTailnetHostView({ controller: { t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars) } }) },
+    createView(overrides) {
+      return api.createTailnetHostView({ controller: Object.assign({ t: (key, vars) => api.tailnetTranslate(api.TAILNET_EN, key, vars) }, overrides || {}) })
+    },
   }
 }
 
@@ -221,4 +223,55 @@ test('client hostview: failed load can retry, ignores stale load rejection, and 
   view.dispose()
   await Promise.resolve()
   assert.deepEqual(h.releases, ['lease-1'])
+})
+
+test('client hostview: stale-token 401 page shows restart guidance and refreshed retry', async () => {
+  const h = createHarness()
+  const freshUrl = 'http://127.0.0.1:3080/?token=' + 'B'.repeat(43)
+  let refreshCalls = 0
+  let probeCode = ''
+  const view = h.createView({
+    refresh: async function () { refreshCalls += 1 },
+    getState: function () { return { state: { hosts: [Object.assign({}, host, { remoteUrl: freshUrl })] } } },
+  })
+  await view.open(host)
+  const layer = h.body.querySelector('.dsh-tailnet-hostview')
+  const retry = layer.querySelector('[data-part="retry"]')
+  const webview = h.body.querySelector('webview')
+  webview.executeJavaScript = function (code) { probeCode = code; return Promise.resolve(true) }
+  webview.emit('dom-ready')
+  await sleep(180)
+  webview.emit('did-finish-load')
+  assert.equal(layer.getAttribute('data-phase'), 'ready')
+  await sleep(0)
+  assert.equal(probeCode, h.api.STALE_AUTH_PAGE_PROBE)
+  assert.equal(layer.getAttribute('data-phase'), 'error')
+  assert.equal(layer.querySelector('[data-part="stateTitle"]').textContent, h.t('hostview.staleAuthTitle'))
+  assert.equal(layer.querySelector('[data-part="stateText"]').textContent, h.t('hostview.staleAuthText'))
+  assert.equal(layer.querySelector('[data-part="stateHint"]').textContent, h.t('hostview.staleAuthHint'))
+  assert.equal(layer.querySelector('[data-part="stateCode"]').textContent, '')
+  assert.equal(layer.querySelector('[data-part="statusText"]').textContent, h.t('hostview.status.failed'))
+
+  retry.emit('click')
+  assert.equal(layer.getAttribute('data-phase'), 'loading')
+  await sleep(0)
+  assert.equal(refreshCalls, 1)
+  assert.deepEqual(webview.loadCalls, [host.remoteUrl, freshUrl])
+  webview.executeJavaScript = function () { return Promise.resolve(false) }
+  webview.emit('did-finish-load')
+  await sleep(0)
+  assert.equal(layer.getAttribute('data-phase'), 'ready')
+  view.dispose()
+  await Promise.resolve()
+  assert.deepEqual(h.releases, ['lease-1'])
+})
+
+test('client hostview: stale-auth probe only matches the exact text/plain 401 document', () => {
+  const h = createHarness()
+  const run = (doc) => new Function('document', 'return ' + h.api.STALE_AUTH_PAGE_PROBE)(doc)
+  const message = 'dsh web authentication required; reopen the URL printed by dsh web.\n'
+  assert.equal(run({ contentType: 'text/plain', body: { innerText: message } }), true)
+  assert.equal(run({ contentType: 'text/html', body: { innerText: message } }), false)
+  assert.equal(run({ contentType: 'text/plain', body: { innerText: 'some other message' } }), false)
+  assert.equal(run({ contentType: 'text/plain', body: null }), false)
 })

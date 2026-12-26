@@ -49,6 +49,9 @@ window.__ModuleLoader__.load({
       'hostview.loginHint': 'If the remote asks you to sign in, do it inside this view. The sign-in is reused for this host’s partition.',
       'hostview.failedTitle': 'Could not load the remote DSH',
       'hostview.failedHint': 'Make sure the remote DSH is online and reachable: if the remote machine is on Windows + ZeroTier, its plugin exposes that Desktop automatically; or use Tailscale Serve or a manual DSH Web as described in Deployment help.',
+      'hostview.staleAuthTitle': 'Restart the remote DSH',
+      'hostview.staleAuthText': 'The remote DSH rejected the auto-login token. After an update or plugin reload, the other computer may still be using an old login token.',
+      'hostview.staleAuthHint': 'Fully quit and reopen DSH Desktop on that computer (reloading the plugin is not enough), then choose Retry.',
       'hostview.retry': 'Retry',
       'hostview.errorCode': 'Error {code}',
       'hostview.status.connecting': 'Connecting',
@@ -100,6 +103,9 @@ window.__ModuleLoader__.load({
       'hostview.loginHint': '如果远端要求登录，请在这个视图里完成；之后会在此主机分区内复用登录状态。',
       'hostview.failedTitle': '无法加载远端 DSH',
       'hostview.failedHint': '请确认远端 DSH 在线且可达：若对方是 Windows + ZeroTier，其插件会自动暴露那台机器的 DSH Desktop；也可按「部署帮助」使用 Tailscale Serve 或手动启动 DSH Web。',
+      'hostview.staleAuthTitle': '远端 DSH 需要重启',
+      'hostview.staleAuthText': '远端 DSH 没有接受这次自动登录。更新或重载插件后，那台电脑可能还留着旧的登录令牌。',
+      'hostview.staleAuthHint': '请在那台电脑上完全退出并重新打开 DSH Desktop（只重载插件不够），然后点「重试」。',
       'hostview.retry': '重试',
       'hostview.errorCode': '错误码 {code}',
       'hostview.status.connecting': '连接中',
@@ -3793,6 +3799,13 @@ window.__ModuleLoader__.load({
       return t('hostview.err.generic', { code: code });
     }
 
+    // DSH answers an invalid/mismatched launch token with this plain-text 401 page.
+    // That is the stale-token case after the other machine updates or reloads the
+    // plugin: its old 3081 endpoint still hands out a token the current Host no
+    // longer accepts. Only match the exact text/plain document so a conversation
+    // that quotes this message can never trigger the restart card.
+    const STALE_AUTH_PAGE_PROBE = "(() => { try { if (document.contentType !== 'text/plain') return false; const body = document.body; const text = body ? String(body.innerText || body.textContent || '').replace(/\\s+/g, ' ').trim() : ''; return text === 'dsh web authentication required; reopen the URL printed by dsh web.'; } catch (_) { return false; } })()";
+
     function createTailnetHostView(options) {
       const controller = options.controller;
       let current = null;
@@ -3873,12 +3886,22 @@ window.__ModuleLoader__.load({
         } else if (phase === 'error') {
           const code = info && typeof info.code === 'number' ? info.code : 0;
           const detail = info && info.reason ? String(info.reason) : '';
-          q('stateTitle').textContent = t('hostview.failedTitle');
-          q('stateText').textContent = tailnetHostViewErrorText(code, t) + (detail ? ' ' + detail : '');
-          q('stateHint').textContent = t('hostview.failedHint');
-          q('stateCode').textContent = code ? t('hostview.errorCode', { code: code }) : '';
+          const staleAuth = info && info.kind === 'stale-auth';
+          if (staleAuth) {
+            q('stateTitle').textContent = t('hostview.staleAuthTitle');
+            q('stateText').textContent = t('hostview.staleAuthText');
+            q('stateHint').textContent = t('hostview.staleAuthHint');
+            q('stateCode').textContent = '';
+          } else {
+            q('stateTitle').textContent = t('hostview.failedTitle');
+            q('stateText').textContent = tailnetHostViewErrorText(code, t) + (detail ? ' ' + detail : '');
+            q('stateHint').textContent = t('hostview.failedHint');
+            q('stateCode').textContent = code ? t('hostview.errorCode', { code: code }) : '';
+          }
+          ctx.errorKind = staleAuth ? 'stale-auth' : '';
           statusText = t('hostview.status.failed');
         }
+        if (phase !== 'error') ctx.errorKind = '';
         q('statusText').textContent = statusText;
         emit('dsh-tailnet:hostview-phase', { phase: phase, hostId: String(ctx.host.id || ''), code: info && info.code });
       }
@@ -3888,7 +3911,7 @@ window.__ModuleLoader__.load({
         if (current) return;
         const bridge = window.dshDesktop && window.dshDesktop.browser;
         if (!bridge || typeof bridge.acquire !== 'function') throw new Error('Desktop WebView bridge is unavailable');
-        const remoteUrl = typeof host.remoteUrl === 'string' ? host.remoteUrl.trim() : '';
+        let remoteUrl = typeof host.remoteUrl === 'string' ? host.remoteUrl.trim() : '';
         if (!remoteUrl || !/^https?:\/\//i.test(remoteUrl)) throw new Error('invalid remote URL');
         const previousFocus = document.activeElement;
         const layer = buildLayer(host);
@@ -3990,8 +4013,37 @@ window.__ModuleLoader__.load({
         const retryBtn = layer.querySelector('[data-dsh-tailnet="retry"]');
         const onRetry = function () {
           if (ctx.closed || current !== ctx || ctx.phase !== 'error') return;
+          const staleAuth = ctx.errorKind === 'stale-auth';
           ctx.phase = 'loading';
           setPhase(ctx, 'loading');
+          if (staleAuth && typeof controller.refresh === 'function') {
+            // The old remoteUrl still carries the stale launch token. Ask the
+            // controller to re-scan and use the host's refreshed URL before retrying.
+            Promise.resolve()
+              .then(function () { return controller.refresh(); })
+              .then(function () {
+                if (ctx.closed || current !== ctx) return;
+                try {
+                  const state = typeof controller.getState === 'function' ? controller.getState() : null;
+                  const hosts = state && state.state && Array.isArray(state.state.hosts) ? state.state.hosts : null;
+                  const fresh = hosts && hosts.find(function (candidate) {
+                    return candidate && String(candidate.id) === String(ctx.host.id);
+                  });
+                  const nextUrl = fresh && typeof fresh.remoteUrl === 'string' ? fresh.remoteUrl.trim() : '';
+                  if (nextUrl && /^https?:\/\//i.test(nextUrl)) {
+                    remoteUrl = nextUrl;
+                    ctx.host = fresh;
+                    try { guestOrigin = new URL(nextUrl).origin; } catch (_) {}
+                  }
+                } catch (_) {}
+                loadRemote();
+              })
+              .catch(function () {
+                if (ctx.closed || current !== ctx) return;
+                loadRemote();
+              });
+            return;
+          }
           loadRemote();
         };
         retryBtn.addEventListener('click', onRetry);
@@ -4020,6 +4072,16 @@ window.__ModuleLoader__.load({
           if (ctx.closed || current !== ctx) return;
           ctx.phase = 'ready';
           setPhase(ctx, 'ready');
+          const attempt = loadAttempt;
+          let probe;
+          try { probe = webview.executeJavaScript(STALE_AUTH_PAGE_PROBE, true); } catch (_) { probe = null; }
+          if (probe && typeof probe.then === 'function') {
+            probe.then(function (stale) {
+              if (stale !== true || ctx.closed || current !== ctx || attempt !== loadAttempt || ctx.phase !== 'ready') return;
+              ctx.phase = 'error';
+              setPhase(ctx, 'error', { code: 0, kind: 'stale-auth' });
+            }).catch(function () {});
+          }
         };
         const onFail = function (event) {
           if (ctx.closed || current !== ctx) return;
