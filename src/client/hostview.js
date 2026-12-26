@@ -189,6 +189,21 @@ function tailnetHostDisplayName(host, t) {
   return (host && (host.name || host.hostName || host.dnsName)) || t('host.this');
 }
 
+const TAILNET_SECRET_PARAM = /token|secret|api[_-]?key|^key$|^auth$/i;
+
+function tailnetIsSecretParam(name) {
+  return TAILNET_SECRET_PARAM.test(String(name));
+}
+
+/** Redact only credential-like query/fragment values; leave other params alone. */
+function tailnetRedactQueryText(text) {
+  // `?` ends a parameter: a non-secret value that embeds another query (for
+  // example `?redirect=http://host/?token=...`) must not swallow that secret.
+  return text.replace(/([?&#])([^=?&#\s"'<>]+)=([^?&#\s"'<>]*)/g, function (match, sep, key) {
+    return tailnetIsSecretParam(key) ? sep + key + '=***' : match;
+  });
+}
+
 /** Never show credentials (the auto-login token) in the confirmation text. */
 function tailnetRedactUrl(raw) {
   const text = typeof raw === 'string' ? raw : '';
@@ -197,15 +212,22 @@ function tailnetRedactUrl(raw) {
     const parsed = new URL(text);
     let changed = false;
     for (const key of new Set(parsed.searchParams.keys())) {
-      if (/token|secret|api[_-]?key|^key$|^auth$/i.test(key)) {
+      if (tailnetIsSecretParam(key)) {
         parsed.searchParams.set(key, '***');
         changed = true;
       }
     }
     return changed ? parsed.toString() : text;
   } catch (_) {
-    return text.replace(/([?&][^=&#]*(?:token|secret|api[_-]?key)[^=&#]*=)[^&#]*/gi, '$1***');
+    return tailnetRedactQueryText(text);
   }
+}
+
+function tailnetErrorText(raw) {
+  if (typeof raw === 'string') return raw;
+  if (raw && typeof raw.message === 'string') return raw.message;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return '';
 }
 
 /**
@@ -215,15 +237,12 @@ function tailnetRedactUrl(raw) {
  * whitespace and bound the diagnostic text shown on the error card.
  */
 function tailnetSafeErrorDetail(raw) {
-  const text = typeof raw === 'string' ? raw : '';
+  const text = tailnetErrorText(raw);
   if (!text) return '';
   const withUrls = text.replace(/https?:\/\/[^\s"'<>]+/gi, function (value) {
     return tailnetRedactUrl(value);
   });
-  const redacted = withUrls.replace(
-    /([?&#](?:token|secret|api[_-]?key|key|auth)=)[^&#\s"'<>]*/gi,
-    '$1***'
-  );
+  const redacted = tailnetRedactQueryText(withUrls);
   const collapsed = redacted.replace(/\s+/g, ' ').trim();
   return collapsed.length > 240 ? collapsed.slice(0, 240) + '…' : collapsed;
 }
