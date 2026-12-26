@@ -4,19 +4,23 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 
 import {
   AUTO_LOGIN_RULE_NAME,
+  buildAutoLoginElevatedScript,
   buildAutoLoginPromptScript,
   ensureAutoLogin,
   isAllowedAutoLoginPeer,
   parseAutoLoginAllowlist,
+  promptAutoLoginConsent,
   readLatestLoginToken,
   startAutoLoginServer,
   stopAutoLoginServer,
   writeAutoLoginConsent,
 } from '../../lib/host/autologin.js'
 import { AUTO_LOGIN_PORT, fetchAutoLoginToken, isValidLoginToken } from '../../lib/host/autologin-protocol.js'
+import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
 
 const TOKEN = 'A'.repeat(43)
 
@@ -59,23 +63,38 @@ test('autologin: token parsing picks the newest matching host and validates toke
   }
 })
 
-test('autologin: native prompt script is fixed, explicit about owner access, and elevates for port 3081', () => {
-  const script = buildAutoLoginPromptScript()
+test('autologin: consent prompt is fixed, owner-risk explicit, and the elevated payload is separate', () => {
+  const cidrs = ['10.70.1.0/24']
+  const elevated = buildAutoLoginElevatedScript({ remoteCidrs: cidrs })
+  const script = buildAutoLoginPromptScript({ remoteCidrs: cidrs, elevatedCommand: encodePowerShellCommand(elevated) })
   assert.equal(script.charCodeAt(0), 0xFEFF)
   for (const text of [
     AUTO_LOGIN_RULE_NAME,
-    `$port = ${AUTO_LOGIN_PORT}`,
+    '$port = ' + AUTO_LOGIN_PORT,
     '自动登录本机 DSH',
     'owner 权限',
     'MessageBoxButtons]::OKCancel',
     '-Verb RunAs',
-    'New-NetFirewallRule',
-    '-LocalPort $port',
+    'Show-ConsentPrompt $message',
+    'Test-ElevatedPayload',
+    'Start-ElevatedProcess $arguments',
+    '-EncodedCommand',
     'DSH_TAILNET_CONSENT_FILE',
     'Set-Content -LiteralPath $consent',
     '{"version":1,"enabled":true}',
   ]) assert.equal(script.includes(text), true, text)
-  assert.equal(script.includes('-RemoteAddress $remote'), true)
+  assert.equal(script.includes('New-NetFirewallRule'), false, 'elevated work belongs to the encoded payload only')
+  assert.equal(script.includes('$PSCommandPath'), false)
+  assert.equal(script.includes('ScriptHash'), false)
+  for (const text of [
+    AUTO_LOGIN_RULE_NAME,
+    'New-NetFirewallRule',
+    '-Direction Inbound -Action Allow -Protocol TCP',
+    '-LocalPort $port',
+    '-RemoteAddress $remote',
+    "'10.70.1.0/24'",
+    'auto-login rule added',
+  ]) assert.equal(elevated.includes(text), true, text)
 })
 
 test('autologin: token endpoint requires consent and serves only a bare token on loopback/subnet', async () => {
@@ -246,6 +265,44 @@ test('autologin: disposal or abort during in-flight listen closes the endpoint',
     await assert.rejects(fetch(endpoint))
   } finally {
     stopAutoLoginServer()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('autologin: consent launch encodes prompt and elevated payload without temp files', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-autologin-launch-'))
+  try {
+    let captured = null
+    const spawnImpl = (command, args, options) => {
+      captured = { command, args, options }
+      const child = new EventEmitter()
+      child.unref = () => {}
+      queueMicrotask(() => child.emit('exit', 0))
+      return child
+    }
+    const granted = await promptAutoLoginConsent({
+      env: {}, dshHome: dir, cidrs: ['10.70.1.0/24'], spawnImpl, platform: 'win32',
+    })
+    assert.equal(granted, false)
+    assert.ok(captured)
+    assert.equal(captured.command, 'powershell.exe')
+    assert.equal(captured.args.includes('-File'), false)
+    assert.equal(captured.args.includes('-EncodedCommand'), true)
+    assert.equal(captured.args.filter((arg) => arg === '-EncodedCommand').length, 1)
+    assert.equal(captured.options.env.DSH_TAILNET_CONSENT_FILE, path.join(dir, 'dsh-tailnet-auto-login.json'))
+    const decodedPrompt = Buffer.from(captured.args[captured.args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le')
+    const expectedElevated = buildAutoLoginElevatedScript({ remoteCidrs: ['10.70.1.0/24'] })
+    const elevatedMatch = decodedPrompt.match(/\[string\]\$ElevatedCommand = '([A-Za-z0-9+/=]+)'/)
+    assert.ok(elevatedMatch, 'prompt must carry the elevated payload')
+    assert.equal(Buffer.from(elevatedMatch[1], 'base64').toString('utf16le'), expectedElevated)
+    assert.equal(decodedPrompt, buildAutoLoginPromptScript({
+      remoteCidrs: ['10.70.1.0/24'],
+      elevatedCommand: encodePowerShellCommand(expectedElevated),
+    }).replace(/^\uFEFF/, ''))
+    assert.equal(decodedPrompt.includes('New-NetFirewallRule'), false)
+    assert.equal(decodedPrompt.includes('-ScriptHash'), false)
+    assert.equal(decodedPrompt.includes('10.70.1.5'), false)
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

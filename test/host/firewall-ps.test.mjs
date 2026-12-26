@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildFirewallPromptScript } from '../../lib/host/firewall.js'
+import { buildFirewallElevatedScript, buildFirewallPromptScript } from '../../lib/host/firewall.js'
+import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
 
 function hasWindowsPowerShell() {
   if (process.platform !== 'win32') return false
@@ -34,7 +35,7 @@ test('firewall: Windows PowerShell Test-RuleExists mock behavior', {
   timeout: 20000,
 }, () => {
   const lines = buildFirewallPromptScript().split(/\r\n|\n/)
-  const cut = lines.findIndex((line) => line.trim() === 'if ($Elevated) {')
+  const cut = lines.findIndex((line) => line.trim() === '# --- prompt execution ---')
   assert.ok(cut > 0, 'generated script keeps the elevated split point')
   const mocks = [
     'function Get-NetFirewallRule { param($DisplayName, $ErrorAction) return $script:mockRules }',
@@ -83,5 +84,55 @@ test('firewall: Windows PowerShell Test-RuleExists mock behavior', {
     assert.equal(results.length, cases.length, 'each mock case must print exactly one result')
   } finally {
     try { fs.rmSync(file, { force: true }) } catch {}
+  }
+})
+
+function promptFlowProbe(elevatedCommand) {
+  const lines = buildFirewallPromptScript({ remoteCidrs: ['10.70.1.0/24'], elevatedCommand }).split(/\r\n|\n/)
+  const cut = lines.findIndex((line) => line.trim() === '# --- prompt execution ---')
+  assert.ok(cut > 0)
+  const stubs = [
+    'function Test-RuleExists { return $false }',
+    'function Show-ConsentPrompt { param([string]$Message, [string]$Title); [Console]::Out.WriteLine("CONSENT_PROMPT"); return $true }',
+    'function Show-InfoBox { param([string]$Message, [string]$Title); Write-Output "INFO_BOX" }',
+    'function Show-ErrorBox { param([string]$Message, [string]$Title); Write-Output "ERROR_BOX" }',
+    'function Start-ElevatedProcess { param([string[]]$Arguments); [Console]::Out.WriteLine("ELEVATED_ARGS=" + ($Arguments -join "|")); return [pscustomobject]@{ ExitCode = 0 } }',
+  ]
+  return lines.slice(0, cut).join('\r\n') + '\r\n' + stubs.join('\r\n') + '\r\n' + lines.slice(cut).join('\r\n') + '\r\n'
+}
+
+function runPowerShellProbe(probe, name) {
+  return spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShellCommand(probe),
+  ], { encoding: 'utf8', timeout: 15000, windowsHide: true })
+}
+
+test('firewall: Windows PowerShell prompt passes the encoded payload and never passes -File', {
+  skip: windowsPowerShell ? false : 'requires Windows PowerShell',
+  timeout: 20000,
+}, () => {
+  const elevated = buildFirewallElevatedScript({ remoteCidrs: ['10.70.1.0/24'] })
+  const encoded = encodePowerShellCommand(elevated)
+  const result = runPowerShellProbe(promptFlowProbe(encoded), 'firewall-flow-valid')
+  assert.equal(result.error, undefined, result.error && result.error.message)
+  assert.equal(result.status, 0, result.stderr)
+  const output = String(result.stdout || '').replace(/\r/g, '')
+  assert.match(output, /CONSENT_PROMPT/)
+  assert.match(output, /INFO_BOX/)
+  assert.ok(output.includes('ELEVATED_ARGS=-NoProfile|-NonInteractive|-ExecutionPolicy|Bypass|-WindowStyle|Hidden|-EncodedCommand|' + encoded), output)
+  assert.equal(output.includes('|-File'), false, 'no temp script may be passed to the elevated child')
+  assert.equal(output.includes('-File|'), false)
+})
+
+test('firewall: Windows PowerShell prompt exits 4 before elevation when the payload is missing or invalid', {
+  skip: windowsPowerShell ? false : 'requires Windows PowerShell',
+  timeout: 20000,
+}, () => {
+  for (const [name, command] of [['missing', ''], ['invalid', 'not-base64!']]) {
+    const result = runPowerShellProbe(promptFlowProbe(command), 'firewall-flow-' + name)
+    assert.equal(result.error, undefined, result.error && result.error.message)
+    assert.equal(result.status, 4, name + ': ' + result.stderr)
+    assert.match(String(result.stdout || ''), /ERROR_BOX/)
+    assert.equal(String(result.stdout || '').includes('ELEVATED_ARGS='), false, name + ' must never call Start-ElevatedProcess')
   }
 })

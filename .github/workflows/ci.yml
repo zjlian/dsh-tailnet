@@ -39,4 +39,4 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Firewall PowerShell behavior
-        run: node --test test/host/firewall-ps.test.mjs
+        run: node --test test/host/firewall-ps.test.mjs test/host/autologin-ps.test.mjs test/host/powershell-prompt.test.mjs
