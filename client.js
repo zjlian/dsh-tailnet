@@ -3851,7 +3851,8 @@ window.__ModuleLoader__.load({
         layer.setAttribute('data-phase', 'opening');
         layer.setAttribute('data-host-id', String(host.id || ''));
         layer.setAttribute('data-host-name', name);
-        layer.setAttribute('role', 'region');
+        layer.setAttribute('role', 'dialog');
+        layer.setAttribute('aria-modal', 'true');
         layer.setAttribute('aria-label', t('hostview.region', { name: name }));
         layer.setAttribute('aria-busy', 'true');
         layer.innerHTML = [
@@ -3931,15 +3932,27 @@ window.__ModuleLoader__.load({
         if (!remoteUrl || !/^https?:\/\//i.test(remoteUrl)) throw new Error('invalid remote URL');
         const previousFocus = document.activeElement;
         const layer = buildLayer(host);
+        const background = Array.from(document.body.children || []).filter(function (element) {
+          return element !== layer;
+        });
         const ctx = {
           host: host, layer: layer, bridge: bridge, lease: null, webview: null, loadTimer: 0,
           previousFocus: previousFocus, phase: 'opening', closed: false, listeners: [],
           onKey: null, releasePromise: null, remoteNavStarted: false,
+          background: background.map(function (element) {
+            return { element: element, inert: !!element.inert };
+          }),
         };
         current = ctx;
         setPhase(ctx, 'opening');
         document.body.appendChild(layer);
+        // The full-screen remote view is modal: make the DSH shell behind it
+        // inert so Tab and screen readers cannot reach hidden controls.
+        for (const item of ctx.background) {
+          try { item.element.inert = true; } catch (_) {}
+        }
         const backBtn = layer.querySelector('[data-dsh-tailnet="back"]');
+        try { backBtn.focus({ preventScroll: true }); } catch (_) {}
         const onBack = function () { close(); };
         backBtn.addEventListener('click', onBack);
         ctx.listeners.push(function () { backBtn.removeEventListener('click', onBack); });
@@ -4116,6 +4129,9 @@ window.__ModuleLoader__.load({
         ctx.listeners = [];
         try { if (ctx.webview && ctx.webview.parentElement) ctx.webview.remove(); } catch (_) {}
         try { if (ctx.layer && ctx.layer.parentElement) ctx.layer.parentElement.removeChild(ctx.layer); } catch (_) {}
+        for (const item of ctx.background || []) {
+          try { item.element.inert = item.inert; } catch (_) {}
+        }
         if (ctx.previousFocus && ctx.previousFocus.isConnected && typeof ctx.previousFocus.focus === 'function') {
           try { ctx.previousFocus.focus({ preventScroll: true }); } catch (_) {}
         }
