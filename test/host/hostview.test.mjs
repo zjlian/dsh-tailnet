@@ -6,9 +6,46 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
+class FakeMutationObserver {
+  constructor(callback) {
+    this.callback = callback
+    this.target = null
+    this.active = false
+    this.pending = []
+    this.scheduled = false
+  }
+  observe(target) {
+    this.target = target
+    this.active = true
+    if (!target._observers) target._observers = new Set()
+    target._observers.add(this)
+  }
+  disconnect() {
+    this.active = false
+    if (this.target && this.target._observers) this.target._observers.delete(this)
+    this.target = null
+    this.pending = []
+    this.scheduled = false
+  }
+  queue(record) {
+    if (!this.active) return
+    this.pending.push(record)
+    if (this.scheduled) return
+    this.scheduled = true
+    queueMicrotask(() => {
+      this.scheduled = false
+      if (!this.active) return
+      const records = this.pending
+      this.pending = []
+      this.callback(records, this)
+    })
+  }
+}
+
 class FakeElement {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase()
+    this.nodeType = 1
     this.className = ''
     this.parentElement = null
     this.children = []
@@ -29,6 +66,7 @@ class FakeElement {
     child.parentElement = this
     if (this.ownerDocument) child.ownerDocument = this.ownerDocument
     this.children.push(child)
+    for (const observer of this._observers || []) observer.queue({ type: 'childList', target: this, addedNodes: [child] })
     return child
   }
   removeChild(child) {
@@ -157,7 +195,7 @@ function createHarness() {
   const source = ['i18n.js', 'icons.js', 'hostview.js']
     .map((file) => fs.readFileSync(path.join(root, 'src', 'client', file), 'utf8').replace(/\r\n?/g, '\n'))
     .join('\n')
-  const api = new Function('window', 'document', 'CustomEvent', source + '\n;return { createTailnetHostView, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent)
+  const api = new Function('window', 'document', 'CustomEvent', 'MutationObserver', source + '\n;return { createTailnetHostView, TAILNET_EN, tailnetSafeErrorDetail, tailnetRedactUrl };')(window, document, FakeCustomEvent, FakeMutationObserver)
   const translate = (key, vars) => {
     let text = api.TAILNET_EN[key]
     if (typeof text !== 'string') text = key
@@ -232,6 +270,31 @@ test('client hostview: modal layer makes the shell inert, focuses the back butto
   await view.close()
   assert.equal(app.inert, false, 'closing must restore the shell inert state')
   assert.equal(h.document.activeElement, opener, 'closing must return focus to the opener')
+  view.dispose()
+})
+
+test('client hostview: body nodes added after opening are inert until close, then restored', async () => {
+  const h = createHarness()
+  const app = h.document.createElement('main')
+  h.body.appendChild(app)
+  const view = h.createView()
+  await view.open(host)
+  const layer = h.body.querySelector('.dsh-tailnet-hostview')
+  const late = h.document.createElement('div')
+  late.setAttribute('data-late', 'portal')
+  h.body.appendChild(late)
+  await Promise.resolve()
+  assert.equal(late.inert, true, 'late body children must become inert while the modal is open')
+  const lateAlreadyInert = h.document.createElement('div')
+  lateAlreadyInert.inert = true
+  h.body.appendChild(lateAlreadyInert)
+  await Promise.resolve()
+  assert.equal(lateAlreadyInert.inert, true)
+  await view.close()
+  assert.equal(late.inert, false, 'closing must restore a late node to its original non-inert state')
+  assert.equal(lateAlreadyInert.inert, true, 'closing must not clear an originally inert late node')
+  assert.equal(app.inert, false)
+  assert.ok(layer)
   view.dispose()
 })
 
