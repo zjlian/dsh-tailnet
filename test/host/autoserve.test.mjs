@@ -17,7 +17,6 @@ function fakeStarter() {
   const starts = []
   const handles = []
   let failure = null
-  let seq = 0
   function start(options) {
     starts.push(options)
     if (failure !== null) return Promise.reject(failure)
@@ -30,7 +29,6 @@ function fakeStarter() {
       async close() { handle.closed += 1 },
     }
     handles.push(handle)
-    seq += 1
     return Promise.resolve(handle)
   }
   return {
@@ -143,7 +141,7 @@ test('autoserve: never stops an unrelated listener on 3080 and reports port-in-u
   const result = await ensureZeroTierWeb(baseOptions({
     startProxy: starter.start,
     findListener: () => 5151,
-    readCommandLine: () => 'C:\Program Files\nodejs\node.exe server.js',
+    readCommandLine: () => 'C:\\Program Files\\nodejs\\node.exe server.js',
     stopListener: (pid) => { stopped.push(pid); return true },
     prompt: async (input) => { prompts.push(input) },
   }))

@@ -129,7 +129,7 @@ function createTailnetController(ctx) {
           const a = left[i] || {};
           const b = right[i] || {};
           if (String(a.name || '') !== String(b.name || '')) return false;
-          let aUrl = '', bUrl = '';
+          let aUrl, bUrl;
           try { aUrl = new URL(String(a.url || '')).href; } catch (_) { aUrl = String(a.url || ''); }
           try { bUrl = new URL(String(b.url || '')).href; } catch (_) { bUrl = String(b.url || ''); }
           if (aUrl !== bUrl) return false;
@@ -152,7 +152,7 @@ function createTailnetController(ctx) {
       }
     }
     const before = snapshot.state ? snapshot.state.config : null;
-    let response = null;
+    let response;
     let data = null;
     try {
       response = await fetch('/__dsh_tailnet/config', {
@@ -234,7 +234,7 @@ function createTailnetController(ctx) {
     const confirmBeforeOpen = !snapshot.state || !snapshot.state.config || snapshot.state.config.confirmBeforeOpen !== false;
     if (confirmBeforeOpen) {
       confirmPending = true;
-      let accepted = false;
+      let accepted;
       try { accepted = await showTailnetConfirm(host, boundT); } finally { confirmPending = false; }
       if (!accepted || disposed) return;
       if (hostView && hostView.isOpen()) return;
