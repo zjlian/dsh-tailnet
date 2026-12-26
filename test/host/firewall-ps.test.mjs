@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { buildFirewallPromptScript } from '../../lib/host/firewall.js'
 
 function hasWindowsPowerShell() {
@@ -81,6 +82,44 @@ test('firewall: Windows PowerShell Test-RuleExists mock behavior', {
     }
     const results = output.split('\n').map((item) => item.trim()).filter((item) => /^[A-Z_]+=(True|False)$/.test(item))
     assert.equal(results.length, cases.length, 'each mock case must print exactly one result')
+  } finally {
+    try { fs.rmSync(file, { force: true }) } catch {}
+  }
+})
+
+test('firewall: Windows PowerShell Test-ScriptHash accepts only the unchanged prompt file', {
+  skip: windowsPowerShell ? false : 'requires Windows PowerShell',
+  timeout: 20000,
+}, () => {
+  const lines = buildFirewallPromptScript().split(/\r\n|\n/)
+  const cut = lines.findIndex((line) => line.trim() === 'if ($Elevated) {')
+  assert.ok(cut > 0)
+  const probe = lines.slice(0, cut).join('\r\n') + [
+    '',
+    'Write-Output ("HASH_MATCH=" + (Test-ScriptHash $PSCommandPath))',
+    '',
+  ].join('\r\n')
+  const file = path.join(os.tmpdir(), 'dsh-tailnet-script-hash-' + process.pid + '-' + Date.now() + '.ps1')
+  const hash = createHash('sha256').update(probe, 'utf8').digest('hex').toUpperCase()
+  const run = (extraArgs) => spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, ...extraArgs,
+  ], { encoding: 'utf8', timeout: 15000, windowsHide: true })
+  const hashLine = (stdout) => String(stdout || '').split(/\r?\n/).map((item) => item.trim()).find((item) => item.startsWith('HASH_MATCH='))
+  fs.writeFileSync(file, probe, 'utf8')
+  try {
+    const matching = run(['-ScriptHash', hash])
+    assert.equal(matching.error, undefined, matching.error && matching.error.message)
+    assert.equal(matching.status, 0, matching.stderr)
+    assert.equal(hashLine(matching.stdout), 'HASH_MATCH=True')
+
+    const missingHash = run([])
+    assert.equal(missingHash.status, 0, missingHash.stderr)
+    assert.equal(hashLine(missingHash.stdout), 'HASH_MATCH=False', 'missing hash must fail closed')
+
+    fs.appendFileSync(file, '\r\n# tampered after the prompt opened\r\n', 'utf8')
+    const tampered = run(['-ScriptHash', hash])
+    assert.equal(tampered.status, 0, tampered.stderr)
+    assert.equal(hashLine(tampered.stdout), 'HASH_MATCH=False', 'changed script must fail the hash check')
   } finally {
     try { fs.rmSync(file, { force: true }) } catch {}
   }

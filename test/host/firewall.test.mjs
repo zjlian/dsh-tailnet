@@ -35,6 +35,11 @@ test('firewall: prompt script carries BOM, fixed rule, OK/Cancel prompt and UAC 
   assert.equal(script.includes('-Verb RunAs'), true)
   assert.equal(script.includes('MessageBoxButtons]::OKCancel'), true)
   assert.equal(script.includes('Get-NetFirewallRule'), true)
+  assert.equal(script.includes('function Test-ScriptHash'), true)
+  assert.equal(script.includes('SHA256]::Create()'), true)
+  assert.equal(script.includes('BitConverter]::ToString'), true)
+  assert.equal(script.includes('if (-not (Test-ScriptHash $PSCommandPath))'), true)
+  assert.equal(script.includes('[string]$ScriptHash'), true)
   // Bad port inputs fall back to the fixed default instead of being interpolated.
   const fallback = buildFirewallPromptScript({ port: 'bad' })
   assert.equal(fallback.includes(`$port = ${FIREWALL_PORT}`), true)
