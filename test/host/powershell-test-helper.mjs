@@ -10,5 +10,11 @@ import { spawnSync } from 'node:child_process'
 export function hasWindowsPowerShell() {
   if (process.platform !== 'win32') return false
   const located = spawnSync('where.exe', ['powershell.exe'], { timeout: 10000, windowsHide: true })
-  return located.error === undefined && located.status === 0
+  if (located.error) {
+    // Only ENOENT means where.exe itself is unavailable. Any other locate error
+    // (e.g. a transient timeout) must not silently skip: let the real tests try
+    // powershell.exe and fail loudly if it cannot run.
+    return located.error.code !== 'ENOENT'
+  }
+  return located.status === 0
 }
