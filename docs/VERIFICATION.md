@@ -67,7 +67,7 @@
 
 - **发布 workflow 权限最小化与覆盖说明**（PR #48 复审后续）：`id-token: write` 从 workflow 顶层下沉到 `publish` job（verify 仅继承 `contents: read`）；两个 job 的 checkout 设 `persist-credentials: false`；publish 加 `timeout-minutes: 10`。README 注明 verify 只覆盖 Ubuntu 测试/lint，9 个 Windows-only 用例由 `ci.yml` 的 `windows-powershell` 覆盖但不阻塞发布。无运行时/测试改动；workflow/job 名与 Trusted Publishing 绑定不变。合并后 main `b3772b7` 与 `7ad7cf9` 的 Publish run 均实测成功：`verify` 通过；`publish` job 成功执行，发布步骤因版本已存在而跳过。真正的 OIDC Trusted Publishing 发布仍需下次版本 bump 验证。
 
-- **`wrapBigUserIds` 分隔符回归与 #45–#50 复审教训**：PR #45 修 `no-useless-escape` 时把 discovery 正则字符类中的 `]` 一并删掉（`(?=\s*[,\}\]])`→`(?=\s*[,}])`）；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`）。同一 discovery 用例新增 2 条直接断言，锁住 `]` 分隔符的数值→字符串行为（用例总数仍 189；丢掉 `]` 时断言会失败）。`docs/LESSONS.md` 新增第 9 节记录 #45–#50 的教训（lint 最小替换、lockfile 官方源、workflow 权限下沉、MutationObserver/inert 后续、发布 run 措辞）。Windows 全量 **189/189**、Linux 预期 180 pass + 9 Windows-only skipped；build 后 `client.js` 无 diff。
+- **`wrapBigUserIds` 分隔符回归与 #45–#50 复审教训**：PR #45 初版修 `no-useless-escape` 时把 discovery 正则字符类中的 `]` 一并删掉（`(?=\s*[,\}\]])`→`(?=\s*[,}])`）；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`）。同一 discovery 用例新增 2 条直接断言，锁住 `]` 分隔符的数值→字符串行为（用例总数仍 189；丢掉 `]` 时断言会失败）。`docs/LESSONS.md` 新增第 9 节记录 #45–#50 的教训（lint 最小替换、lockfile 官方源、workflow 权限下沉、MutationObserver/inert 后续、发布 run 措辞）。Windows 全量 **189/189**、Linux 预期 180 pass + 9 Windows-only skipped；build 后 `client.js` 无 diff。
 
 ### 未验证 / 限制
 
