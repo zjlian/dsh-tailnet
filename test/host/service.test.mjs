@@ -126,6 +126,39 @@ test('service: concurrent getState calls share one in-flight inspection', async 
   assert.equal(results[1], results[2])
 })
 
+test('service: invalidate() detaches an in-flight inspection so post-save reads are fresh', async () => {
+  let calls = 0
+  const releases = []
+  const gates = [
+    new Promise((resolve) => { releases.push(resolve) }),
+    new Promise((resolve) => { releases.push(resolve) }),
+  ]
+  const service = createTailnetService({
+    config: baseConfig(),
+    inspect: async () => {
+      const index = calls
+      calls += 1
+      await gates[index]
+      return parts({ notices: [{ level: 'info', message: 'inspection-' + index }] })
+    },
+    now: () => 1000,
+  })
+  const oldPending = service.getState()
+  assert.equal(calls, 1)
+  service.invalidate()
+  const freshPending = service.getState()
+  assert.equal(calls, 2, 'a call after invalidate must not join the pre-save inspection')
+  releases[0]()
+  const oldState = await oldPending
+  assert.equal(oldState.notices[0].message, 'inspection-0')
+  releases[1]()
+  const freshState = await freshPending
+  assert.equal(freshState.notices[0].message, 'inspection-1')
+  const cached = await service.getState()
+  assert.equal(calls, 2)
+  assert.equal(cached, freshState, 'a late old result must not overwrite the fresh cache')
+})
+
 test('service: inspection exception resolves to a safe fallback state, never rejects', async () => {
   const service = createTailnetService({
     config: baseConfig({ manualHosts: [{ name: 'Lab', url: 'https://lab.example.com/' }] }),
