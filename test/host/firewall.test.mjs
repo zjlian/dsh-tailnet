@@ -60,7 +60,7 @@ test('firewall: existing rule is reused only when port, profile and remote subne
     'Get-ExpectedRemote',
     '([string]$_.Profile) -eq "Any"',
     '([string]$portFilter.Protocol).ToUpperInvariant() -ne "TCP"',
-    '$ports -notcontains ([string]$port)',
+    '($ports -join ",") -ne ([string]$port)',
     '($actual -join ",") -eq $want',
   ]) {
     assert.equal(script.includes(needle), true, 'script should check ' + needle)
