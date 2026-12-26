@@ -159,6 +159,43 @@ test('service: invalidate() detaches an in-flight inspection so post-save reads 
   assert.equal(cached, freshState, 'a late old result must not overwrite the fresh cache')
 })
 
+test('service: a stale inspection resolving after the fresh state does not overwrite the cache', async () => {
+  let calls = 0
+  const releases = []
+  const gates = [
+    new Promise((resolve) => { releases.push(resolve) }),
+    new Promise((resolve) => { releases.push(resolve) }),
+  ]
+  const service = createTailnetService({
+    config: baseConfig(),
+    inspect: async () => {
+      const index = calls
+      calls += 1
+      await gates[index]
+      return parts({ notices: [{ level: 'info', message: 'inspection-' + index }] })
+    },
+    now: () => 1000,
+  })
+  const oldPending = service.getState()
+  service.invalidate()
+  const freshPending = service.getState()
+  assert.equal(calls, 2)
+
+  // The fresh attempt finishes first and becomes the cached state.
+  releases[1]()
+  const freshState = await freshPending
+  assert.equal(freshState.notices[0].message, 'inspection-1')
+  assert.equal(await service.getState(), freshState)
+  assert.equal(calls, 2)
+
+  // The old attempt finishes later: callers still get its own result, but the
+  // newer cached state must survive.
+  releases[0]()
+  const oldState = await oldPending
+  assert.equal(oldState.notices[0].message, 'inspection-0')
+  assert.equal(await service.getState(), freshState, 'late old result must not overwrite newer cache')
+})
+
 test('service: inspection exception resolves to a safe fallback state, never rejects', async () => {
   const service = createTailnetService({
     config: baseConfig({ manualHosts: [{ name: 'Lab', url: 'https://lab.example.com/' }] }),
