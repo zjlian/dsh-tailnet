@@ -103,7 +103,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - 不自动安装/登录 Tailscale、ZeroTier，不自动配置 Tailscale Serve/Funnel。
 - 真实 Tailscale 账号/Serve/TLS 与 ZeroTier Central 未真机验证；真实 ZeroTier 跨机（自动发现、自动暴露、防火墙 UAC、双向免登录）已实测。
 - macOS/Linux 的路径探测未真机验证。
-- 已知小问题：加载失败卡无重试（保持唯一「返回本机」按钮）；侧栏 rail 收起时分组隐藏，仅保留底部设置入口。
+- 已知小问题：侧栏 rail 收起时分组隐藏，仅保留底部设置入口。
 - 远端文件读取权限由远端 DSH / OS 决定，不是插件转发。
 - 依赖 DSH 的侧栏 DOM 与 Desktop 内部 WebView 桥（不是公开稳定 API），DSH 升级后请留意回归；插件也会持续跟进后续 DSH 版本。
 - 更多边界与验证证据见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
