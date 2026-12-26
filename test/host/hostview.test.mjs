@@ -14,7 +14,7 @@ class FakeMutationObserver {
     this.pending = []
     this.scheduled = false
   }
-  observe(target, options) {
+  observe(target) {
     this.target = target
     this.active = true
     if (!target._observers) target._observers = new Set()
