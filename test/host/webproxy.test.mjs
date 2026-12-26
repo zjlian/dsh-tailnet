@@ -6,11 +6,12 @@ import {
   rewriteProxyLocation,
   rewriteProxyRequestHeaders,
   startDesktopWebProxy,
+  stripProxyHopByHopHeaders,
 } from '../../lib/host/webproxy.js'
 
-function request({ port, path = '/', method = 'GET', headers = {}, body = null }) {
+function request({ port, path = '/', method = 'GET', headers = {}, body = null, agent = false }) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path, method, headers, agent: false }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method, headers, agent }, (res) => {
       const chunks = []
       res.on('data', (chunk) => chunks.push(chunk))
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }))
@@ -80,6 +81,43 @@ test('webproxy: Location rewrite preserves proxy origin and host-view login redi
     externalOrigin: 'http://10.70.1.5:3080', upstreamOrigin: 'http://127.0.0.1:49243',
     requestUrl: '/?token=' + 'A'.repeat(43),
   }), 'http://elsewhere.example/')
+  // Host-derived absolute and protocol-relative URLs use the rewritten
+  // authority (127.0.0.1:3080), not the real upstream port or the proxy port.
+  for (const location of [
+    'http://127.0.0.1:3080/elsewhere?x=1',
+    '//127.0.0.1:3080/elsewhere?x=1',
+  ]) {
+    assert.equal(rewriteProxyLocation(location, {
+      externalOrigin: 'http://10.70.1.5:3080', upstreamOrigin: 'http://127.0.0.1:49243',
+      rewriteAuthority: '127.0.0.1:3080',
+    }), 'http://10.70.1.5:3080/elsewhere?x=1')
+  }
+  assert.equal(rewriteProxyLocation('http://127.0.0.1:3080', {
+    externalOrigin: 'http://10.70.1.5:3080', upstreamOrigin: 'http://127.0.0.1:49243',
+    rewriteAuthority: '127.0.0.1:3080',
+  }), 'http://10.70.1.5:3080/')
+})
+
+test('webproxy: strips Connection-named and fixed hop-by-hop headers, keeping Upgrade only for handshakes', () => {
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    Connection: 'X-Hop, keep-alive',
+    'X-Hop': 'named-in-connection',
+    'Keep-Alive': 'timeout=5',
+    'Proxy-Authorization': 'Basic abc',
+    TE: 'trailers',
+    'X-Keep': 'end-to-end',
+  }), { 'x-keep': 'end-to-end' })
+  assert.deepEqual(stripProxyHopByHopHeaders({
+    connection: 'Upgrade, x-drop',
+    upgrade: 'websocket',
+    'x-drop': 'drop',
+    'proxy-connection': 'keep-alive',
+    'sec-websocket-key': 'key',
+  }, { keepUpgrade: true }), {
+    connection: 'Upgrade',
+    upgrade: 'websocket',
+    'sec-websocket-key': 'key',
+  })
 })
 
 test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cookies and redirects', async (t) => {
@@ -97,6 +135,11 @@ test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cooki
     }
     if (req.url === '/absolute') {
       res.writeHead(302, { location: `http://127.0.0.1:${upstream.address().port}/elsewhere?x=1` })
+      res.end()
+      return
+    }
+    if (req.url === '/hostlocation') {
+      res.writeHead(302, { location: `http://${req.headers.host}/next` })
       res.end()
       return
     }
@@ -148,6 +191,9 @@ test('webproxy: forwards HTTP to Desktop WebServer with rewritten headers, cooki
   const absolute = await request({ port: proxy.port, path: '/absolute', headers: { host: '10.70.1.5:3080' } })
   assert.equal(absolute.status, 302)
   assert.equal(absolute.headers.location, 'http://10.70.1.5:3080/elsewhere?x=1')
+  const hostLocation = await request({ port: proxy.port, path: '/hostlocation', headers: { host: '10.70.1.5:3080' } })
+  assert.equal(hostLocation.status, 302)
+  assert.equal(hostLocation.headers.location, 'http://10.70.1.5:3080/next')
 
   const post = await request({
     port: proxy.port, path: '/echo', method: 'POST',
@@ -187,9 +233,12 @@ test('webproxy: forwards WebSocket upgrades with same-origin rewritten handshake
       host: '127.0.0.1', port: proxy.port, path: '/ws', agent: false,
       headers: {
         host: '10.70.1.5:3080',
-        connection: 'Upgrade',
+        connection: 'Upgrade, x-drop',
         upgrade: 'websocket',
         origin: 'http://10.70.1.5:3080',
+        'x-drop': 'drop-me',
+        'proxy-authorization': 'Basic abc',
+        'keep-alive': 'timeout=99',
         'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
         'sec-websocket-version': '13',
       },
@@ -200,6 +249,10 @@ test('webproxy: forwards WebSocket upgrades with same-origin rewritten handshake
         assert.equal(upgradeHeaders.host, '127.0.0.1:3080')
         assert.equal(upgradeHeaders.origin, 'http://127.0.0.1:3080')
         assert.equal(upgradeHeaders.upgrade, 'websocket')
+        assert.equal(String(upgradeHeaders.connection).toLowerCase(), 'upgrade')
+        assert.equal(upgradeHeaders['x-drop'], undefined)
+        assert.equal(upgradeHeaders['proxy-authorization'], undefined)
+        assert.equal(upgradeHeaders['keep-alive'], undefined)
         assert.equal(upgradeHeaders['sec-websocket-key'], 'dGhlIHNhbXBsZSBub25jZQ==')
         if (head && head.length > 0) socket.unshift(head)
         socket.once('data', (chunk) => {
@@ -211,4 +264,73 @@ test('webproxy: forwards WebSocket upgrades with same-origin rewritten handshake
     req.on('error', reject)
     req.end()
   })
+})
+
+test('webproxy: keeps upstream and browser connections alive and drops hop-by-hop fields', async (t) => {
+  const seen = []
+  let upstreamConnections = 0
+  const upstream = http.createServer((req, res) => {
+    seen.push(req.headers)
+    if (req.url === '/stream') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+      res.write('one')
+      setTimeout(() => res.end('two'), 10)
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8',
+      connection: 'x-drop, keep-alive',
+      'x-drop': 'drop-response',
+      'keep-alive': 'timeout=99',
+      'x-end-to-end': 'kept',
+    })
+    res.end('ok')
+  })
+  upstream.on('connection', () => { upstreamConnections += 1 })
+  t.after(() => new Promise((resolve) => upstream.close(resolve)))
+  const upstreamPort = await listen(upstream)
+  const proxy = await startDesktopWebProxy({
+    host: '127.0.0.1', port: 0, upstreamOrigin: `http://127.0.0.1:${upstreamPort}`,
+    allowedHosts: ['10.70.1.5:3080'], rewriteAuthority: '127.0.0.1:3080',
+  })
+  t.after(() => proxy.close())
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+  t.after(() => agent.destroy())
+
+  const first = await request({
+    port: proxy.port, path: '/one', agent,
+    headers: {
+      host: '10.70.1.5:3080',
+      connection: 'x-keep, keep-alive',
+      'x-keep': 'drop-request',
+      'keep-alive': 'timeout=99',
+      'proxy-authorization': 'Basic abc',
+      te: 'trailers',
+    },
+  })
+  const second = await request({ port: proxy.port, path: '/two', agent, headers: { host: '10.70.1.5:3080' } })
+  assert.equal(first.status, 200)
+  assert.equal(second.status, 200)
+  assert.equal(first.headers['x-drop'], undefined)
+  assert.notEqual(first.headers['keep-alive'], 'timeout=99', 'upstream Keep-Alive was not forwarded')
+  assert.equal(first.headers['x-end-to-end'], 'kept')
+  assert.match(String(first.headers.connection || ''), /keep-alive/i)
+  assert.equal(seen.length, 2)
+  for (const received of seen) {
+    assert.equal(received['x-keep'], undefined)
+    assert.equal(received['proxy-authorization'], undefined)
+    assert.equal(received['keep-alive'], undefined)
+    assert.equal(received.te, undefined)
+    assert.equal(received.connection, 'keep-alive')
+  }
+  assert.equal(upstreamConnections, 1, 'both requests reuse one upstream socket')
+
+  // Stripping the upstream Transfer-Encoding must not lose chunked bodies;
+  // Node re-frames the response for the browser connection.
+  const streamed = await request({ port: proxy.port, path: '/stream', agent, headers: { host: '10.70.1.5:3080' } })
+  assert.equal(streamed.status, 200)
+  assert.equal(streamed.body, 'onetwo')
+  assert.equal(streamed.headers['transfer-encoding'], 'chunked')
+  assert.equal(seen.length, 3)
+  assert.equal(upstreamConnections, 1, 'the streamed request reuses the same upstream socket')
 })
