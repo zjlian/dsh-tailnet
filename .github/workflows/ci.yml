@@ -28,3 +28,15 @@ jobs:
         run: npm run build
       - name: Ensure client.js is up to date
         run: git diff --exit-code -- client.js
+
+  firewall-powershell:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Firewall PowerShell behavior
+        run: node --test test/host/firewall-ps.test.mjs
