@@ -1,6 +1,6 @@
 # 复审教训与防回归清单
 
-> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#44）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
+> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#50）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
 
 ## 1. 测试要锁住「真实接线」
 
@@ -55,3 +55,11 @@
 
 - ESLint 已完成最小接入：`eslint.config.js` 使用 `@eslint/js` recommended + `globals`；`npm run lint` 走 Linux CI 的 `test` job。范围是 host/tests/scripts 与构建后的 `client.js`（`src/client/*` 是共享顶层名的拼接片段，不单独 lint）；有意关闭 `no-control-regex`（清洗控制字符的正则），`no-empty` 允许空 catch。首次接入修掉了 22 个发现（未用 helper/变量、无用初值、测试里失效的 Windows 路径转义）。
 - 尚未启用 type-aware 的 `no-floating-promises`；真实 UAC 点击、真实 Tailscale/ZeroTier Central 账号、macOS/Linux 视觉矩阵等仍不可自动化，继续保留在限制清单。
+
+## 9. PR #45–#50 复审补充
+
+- **修 lint 发现要保留原语义。** PR #45 为消除 `no-useless-escape`，把 `discovery.js` 的 `(?=\s*[,\}\]])` 一起改成了 `(?=\s*[,}])`，看似只删反斜杠，实际把 `]` 也从字符类里删了；reviewer 恢复为 `(?=\s*[,}\]])`（只删 `\}`，保留 `\]`）。做法：字符类只删多余的反斜杠本身，不改变成员集合；`wrapBigUserIds` 已加 `]` 分隔符断言。
+- **lockfile 要锁官方源。** 本地生成的 `package-lock.json` 会带当前 npm registry（PR #45 初版全是 `registry.npmmirror.com`）。入仓前让所有 `resolved` 指向 `https://registry.npmjs.org/`，并用全新 npm cache 实跑 `npm ci`；reviewer 会逐包核对版本与 integrity 未变。
+- **workflow 顶层 `permissions` 会授予所有 job。** 发布链路的 `id-token: write` 只放在 `publish` job（`verify` 继承 `contents: read`），checkout 设 `persist-credentials: false`；发布前加无 OIDC 的 `verify` job 跑 `npm ci`/test/build/lint（PR #48/#49），并写清它只覆盖 Ubuntu、不含 Windows-only 用例。
+- **模态打开后 DOM 仍会变。** 只对打开时的 `body` 子节点设 `inert` 会漏掉后续 portal；用 MutationObserver 跟踪新增并在关闭时 disconnect、按原值恢复（#46）。已记录节点被外部清 `inert` 后移除重插也要重新设 `inert`；回归测试要断言 observer disconnect（#47）。
+- **不要用一次性的文档措辞代替验证。** 发布 run 结果写清「verify 通过；publish job 成功执行，发布步骤因版本已存在而跳过」；真正 OIDC 发布仍需下次版本 bump 验证（#50）。
