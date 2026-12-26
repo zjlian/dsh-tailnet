@@ -3716,6 +3716,26 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * Electron/WebView error messages can embed the failing URL, and a ZeroTier
+     * auto-login URL carries its bearer token in the query. Never render that raw:
+     * redact credential query values (in URLs or bare query fragments), collapse
+     * whitespace and bound the diagnostic text shown on the error card.
+     */
+    function tailnetSafeErrorDetail(raw) {
+      const text = typeof raw === 'string' ? raw : '';
+      if (!text) return '';
+      const withUrls = text.replace(/https?:\/\/[^\s"'<>]+/gi, function (value) {
+        return tailnetRedactUrl(value);
+      });
+      const redacted = withUrls.replace(
+        /([?&#](?:token|secret|api[_-]?key|key|auth)=)[^&#\s"'<>]*/gi,
+        '$1***'
+      );
+      const collapsed = redacted.replace(/\s+/g, ' ').trim();
+      return collapsed.length > 240 ? collapsed.slice(0, 240) + '…' : collapsed;
+    }
+
     function showTailnetConfirm(host, t) {
       return new Promise(function (resolve) {
         const previousFocus = document.activeElement;
@@ -3872,7 +3892,7 @@ window.__ModuleLoader__.load({
           statusText = t('hostview.status.ready');
         } else if (phase === 'error') {
           const code = info && typeof info.code === 'number' ? info.code : 0;
-          const detail = info && info.reason ? String(info.reason) : '';
+          const detail = info && info.reason ? tailnetSafeErrorDetail(info.reason) : '';
           q('stateTitle').textContent = t('hostview.failedTitle');
           q('stateText').textContent = tailnetHostViewErrorText(code, t) + (detail ? ' ' + detail : '');
           q('stateHint').textContent = t('hostview.failedHint');
@@ -4123,6 +4143,7 @@ window.__ModuleLoader__.load({
       const listeners = new Set();
       let disposed = false;
       let refreshPromise = null;
+      let refreshSeq = 0;
       let pollTimer = 0;
       let lastRefreshStarted = 0;
       let settings = null;
@@ -4189,14 +4210,19 @@ window.__ModuleLoader__.load({
         }, pollDelayMs());
       }
 
-      function refresh() {
+      function refresh(options) {
         if (disposed) return Promise.resolve();
-        if (refreshPromise) return refreshPromise;
+        const force = !!(options && options.force);
+        if (refreshPromise && !force) return refreshPromise;
+        // A forced refresh supersedes any in-flight attempt, such as a poll that
+        // started before a config save. Only the newest attempt may update the
+        // store or schedule the next poll.
+        const seq = ++refreshSeq;
         lastRefreshStarted = Date.now();
-        refreshPromise = (async function () {
+        const pending = (async function () {
           try {
             const state = await requestState();
-            if (disposed) return;
+            if (disposed || seq !== refreshSeq) return;
             snapshot = Object.assign({}, snapshot, {
               status: 'ready',
               state: state,
@@ -4205,18 +4231,19 @@ window.__ModuleLoader__.load({
             });
             emit();
           } catch (error) {
-            if (disposed) return;
+            if (disposed || seq !== refreshSeq) return;
             snapshot = Object.assign({}, snapshot, {
               status: 'error',
               error: errorMessage(error),
             });
             emit();
           } finally {
-            refreshPromise = null;
-            schedulePoll();
+            if (refreshPromise === pending) refreshPromise = null;
+            if (seq === refreshSeq) schedulePoll();
           }
         })();
-        return refreshPromise;
+        refreshPromise = pending;
+        return pending;
       }
 
       function configMatches(actual, wanted) {
@@ -4268,7 +4295,7 @@ window.__ModuleLoader__.load({
         }
         if (response && response.ok && data && data.ok) {
           await sleep(120);
-          await refresh();
+          await refresh({ force: true });
           return { ok: true };
         }
         if (response && !response.ok) {
@@ -4281,15 +4308,14 @@ window.__ModuleLoader__.load({
         for (let attempt = 0; attempt < 10; attempt++) {
           await sleep(350);
           if (disposed) return { ok: false, error: 'plugin is not active' };
-          try {
-            const state = await requestState();
-            if (configMatches(state.config, wanted) && (!before || JSON.stringify(before) !== JSON.stringify(state.config))) {
-              snapshot = Object.assign({}, snapshot, { status: 'ready', state: state, error: null, refreshedAt: Date.now() });
-              emit();
-              schedulePoll();
-              return { ok: true };
-            }
-          } catch (_) {}
+          // Go through refresh() so this read supersedes older in-flight polls and
+          // updates the store through the same generation check as every refresh.
+          await refresh({ force: true });
+          if (disposed) return { ok: false, error: 'plugin is not active' };
+          const state = snapshot.state;
+          if (state && configMatches(state.config, wanted) && (!before || JSON.stringify(before) !== JSON.stringify(state.config))) {
+            return { ok: true };
+          }
         }
         return { ok: false, error: '保存后无法确认配置已生效，请稍后刷新重试' };
       }
