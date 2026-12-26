@@ -13,6 +13,7 @@ class FakeMutationObserver {
     this.active = false
     this.pending = []
     this.scheduled = false
+    FakeMutationObserver.instances.push(this)
   }
   observe(target) {
     this.target = target
@@ -41,6 +42,7 @@ class FakeMutationObserver {
     })
   }
 }
+FakeMutationObserver.instances = []
 
 class FakeElement {
   constructor(tag) {
@@ -157,6 +159,7 @@ class FakeCustomEvent {
 }
 
 function createHarness() {
+  FakeMutationObserver.instances = []
   const body = new FakeElement('body')
   const document = {
     body,
@@ -209,6 +212,7 @@ function createHarness() {
     body,
     document,
     releases,
+    observers: FakeMutationObserver.instances,
     t: translate,
     createView() { return api.createTailnetHostView({ controller: { t: translate } }) },
   }
@@ -295,6 +299,28 @@ test('client hostview: body nodes added after opening are inert until close, the
   assert.equal(lateAlreadyInert.inert, true, 'closing must not clear an originally inert late node')
   assert.equal(app.inert, false)
   assert.ok(layer)
+  view.dispose()
+})
+
+test('client hostview: re-added tracked nodes regain inert and close disconnects the observer', async () => {
+  const h = createHarness()
+  const view = h.createView()
+  await view.open(host)
+  assert.equal(h.observers.length, 1)
+  assert.equal(h.observers[0].active, true)
+  const late = h.document.createElement('div')
+  h.body.appendChild(late)
+  await Promise.resolve()
+  assert.equal(late.inert, true)
+  late.inert = false
+  h.body.removeChild(late)
+  h.body.appendChild(late)
+  await Promise.resolve()
+  assert.equal(late.inert, true, 'a tracked node cleared externally and re-added must be inert again')
+  await view.close()
+  assert.equal(h.observers[0].active, false, 'close must disconnect the body observer')
+  assert.equal(h.observers[0].target, null)
+  assert.equal(late.inert, false, 'closing must still restore the node original inert state')
   view.dispose()
 })
 
