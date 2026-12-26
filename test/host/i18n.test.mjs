@@ -20,10 +20,11 @@ function dictionary(source, name) {
   const close = source.indexOf('\n};', open)
   assert.ok(close > open, `unterminated dictionary ${name}`)
   const literal = source.slice(open, close + 2)
-  const declaredKeys = [...literal.matchAll(/^\s*['"]([^'"]+)['"]\s*:/gm)].map((match) => match[1])
+  // Count `'key':` at line start or after a comma so same-line duplicates are caught too.
+  const declaredKeys = [...literal.matchAll(/(?:^|,)\s*(['"])([^'"]+)\1\s*:/gm)].map((match) => match[2])
   // eslint-disable-next-line no-new-func -- evaluate a plain object literal from a client fragment
   const value = new Function(`return (${literal})`)()
-  // Object literals silently keep the last duplicate key; compare before evaluation.
+  // Object literals silently keep the last duplicate key; compare with the source count.
   assert.equal(Object.keys(value).length, declaredKeys.length, `${name}: duplicate dictionary keys`)
   return value
 }
