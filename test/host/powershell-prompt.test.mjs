@@ -1,28 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { createHash } from 'node:crypto'
-import { promptScriptHash, writePromptScript } from '../../lib/host/powershell-prompt.js'
+import { spawnSync } from 'node:child_process'
+import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
 
-test('prompt script helper: hashes exact UTF-8 bytes and uses a fresh unpredictable temp file', () => {
-  const content = '\uFEFFparam([string]$ScriptHash = "")\r\nWrite-Output "ok"\r\n'
-  const expected = createHash('sha256').update(content, 'utf8').digest('hex').toUpperCase()
-  assert.equal(promptScriptHash(content), expected)
-  assert.notEqual(promptScriptHash(content + ' '), expected)
+function hasWindowsPowerShell() {
+  if (process.platform !== 'win32') return false
+  const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { timeout: 5000 })
+  return probe.error === undefined && probe.status === 0
+}
 
-  const first = writePromptScript('dsh-tailnet-firewall.ps1', content)
-  const second = writePromptScript('dsh-tailnet-firewall.ps1', content)
-  try {
-    assert.notEqual(first, second, 'each prompt must use a new unpredictable path')
-    assert.equal(path.dirname(first), os.tmpdir())
-    assert.match(path.basename(first), /^dsh-tailnet-firewall-\d+-[0-9a-f]{16}\.ps1$/)
-    assert.deepEqual(fs.readFileSync(first), Buffer.from(content, 'utf8'))
-    assert.equal(promptScriptHash(fs.readFileSync(first, 'utf8')), expected)
-  } finally {
-    for (const file of [first, second]) {
-      try { fs.unlinkSync(file) } catch {}
-    }
-  }
+const windowsPowerShell = hasWindowsPowerShell()
+
+test('prompt helper: encodes UTF-16LE command text without the script BOM', () => {
+  const script = '\uFEFFWrite-Output "encoded-ok"'
+  const encoded = encodePowerShellCommand(script)
+  assert.equal(Buffer.from(encoded, 'base64').toString('utf16le'), 'Write-Output "encoded-ok"')
+  assert.equal(encoded.includes('\uFEFF'), false, 'PowerShell rejects a BOM inside -EncodedCommand')
+  assert.equal(encoded.includes(' '), false)
+})
+
+test('prompt helper: Windows PowerShell executes the encoded command', {
+  skip: windowsPowerShell ? false : 'requires Windows PowerShell',
+  timeout: 20000,
+}, () => {
+  const encoded = encodePowerShellCommand('\uFEFFWrite-Output "encoded-ok"')
+  const result = spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded,
+  ], { encoding: 'utf8', timeout: 15000, windowsHide: true })
+  assert.equal(result.error, undefined, result.error && result.error.message)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(String(result.stdout || ''), /encoded-ok/)
 })
