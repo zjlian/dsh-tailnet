@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 
 import * as entry from '../../index.js'
 import { Config } from '../../lib/host/config.js'
-import { readBoundedBody } from '../../lib/host/routes.js'
+import { createStateHandler, readBoundedBody } from '../../lib/host/routes.js'
 import {
   CONFIG_PATH,
   INFO_PATH,
@@ -18,6 +18,17 @@ import {
 } from './helpers.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+
+function captureResponse() {
+  return {
+    statusCode: 0,
+    headersSent: false,
+    writableEnded: false,
+    headers: {},
+    setHeader(name, value) { this.headers[String(name).toLowerCase()] = value },
+    end(chunk) { this.body = chunk ? String(chunk) : ''; this.writableEnded = true; this.headersSent = true },
+  }
+}
 
 function assertError(response, status, code) {
   assert.equal(response.status, status, response.text)
@@ -232,6 +243,36 @@ test('state: inspection exceptions become a safe 200 fallback state (no 500, no 
   } finally {
     await app.close()
   }
+
+  // The route handler has its own getState → getFallbackState fallback path for
+  // service-level failures (distinct from inspection errors handled by the service).
+  const owner = { principal: { kind: 'owner' } }
+  const req = { method: 'GET' }
+  const fallback = { product: 'dsh-tailnet', backend: { state: 'CLIError' }, marker: 'fallback-only' }
+  const withFallback = createStateHandler({
+    service: {
+      getState: async () => { throw new Error('state exploded') },
+      getFallbackState: () => fallback,
+    },
+  })
+  const ok = captureResponse()
+  await withFallback(req, ok, owner)
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(JSON.parse(ok.body), fallback)
+  assert.equal(ok.headers['cache-control'], 'no-store')
+  assert.equal(ok.headers['x-content-type-options'], 'nosniff')
+
+  const brokenFallback = createStateHandler({
+    service: {
+      getState: async () => { throw new Error('state exploded') },
+      getFallbackState: () => { throw new Error('fallback exploded') },
+    },
+  })
+  const bad = captureResponse()
+  await brokenFallback(req, bad, owner)
+  assert.equal(bad.statusCode, 500)
+  assert.equal(JSON.parse(bad.body).error.code, 'internal-error')
+  assert.equal(bad.body.includes('fallback exploded'), false)
 })
 
 test('info: anonymous GET returns product identity; non-GET is 405; version overrides work', async () => {
