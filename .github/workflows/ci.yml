@@ -29,7 +29,7 @@ jobs:
       - name: Ensure client.js is up to date
         run: git diff --exit-code -- client.js
 
-  firewall-powershell:
+  windows-powershell:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -38,5 +38,5 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Firewall PowerShell behavior
+      - name: Windows PowerShell prompt behavior
         run: node --test test/host/firewall-ps.test.mjs test/host/autologin-ps.test.mjs test/host/powershell-prompt.test.mjs

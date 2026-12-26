@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildFirewallElevatedScript, buildFirewallPromptScript } from '../../lib/host/firewall.js'
+import { FIREWALL_RULE_NAME, buildFirewallElevatedScript, buildFirewallPromptScript } from '../../lib/host/firewall.js'
 import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
 
 function hasWindowsPowerShell() {
@@ -135,4 +135,31 @@ test('firewall: Windows PowerShell prompt exits 4 before elevation when the payl
     assert.match(String(result.stdout || ''), /ERROR_BOX/)
     assert.equal(String(result.stdout || '').includes('ELEVATED_ARGS='), false, name + ' must never call Start-ElevatedProcess')
   }
+})
+
+function runElevatedProbe(script, name) {
+  const stubs = [
+    'function Get-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName); [Console]::Out.WriteLine("GET_RULE=" + $DisplayName); return $null }',
+    'function Remove-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName); [Console]::Out.WriteLine("REMOVE_RULE=" + $DisplayName) }',
+    'function New-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName, [string]$Direction, [string]$Action, [string]$Protocol, [int]$LocalPort, [string[]]$RemoteAddress, [string]$Profile); [Console]::Out.WriteLine("NEW_RULE=" + $DisplayName + "|" + $Direction + "|" + $Action + "|" + $Protocol + "|" + $LocalPort + "|" + ($RemoteAddress -join ",") + "|" + $Profile) }',
+  ]
+  return runPowerShellProbe(stubs.join('\r\n') + '\r\n' + script, name)
+}
+
+test('firewall: Windows PowerShell elevated script creates the exact rule and rejects empty CIDRs', {
+  skip: windowsPowerShell ? false : 'requires Windows PowerShell',
+  timeout: 20000,
+}, () => {
+  const elevated = buildFirewallElevatedScript({ remoteCidrs: ['10.70.1.0/24', '10.88.0.4/30'] })
+  const result = runElevatedProbe(elevated, 'firewall-elevated')
+  assert.equal(result.error, undefined, result.error && result.error.message)
+  assert.equal(result.status, 0, result.stderr)
+  const output = String(result.stdout || '').replace(/\r/g, '')
+  assert.ok(output.includes('GET_RULE=' + FIREWALL_RULE_NAME), output)
+  assert.ok(output.includes('NEW_RULE=' + FIREWALL_RULE_NAME + '|Inbound|Allow|TCP|3080|10.70.1.0/24,10.88.0.4/30|Any'), output)
+  assert.equal(output.includes('REMOVE_RULE='), false)
+
+  const empty = runElevatedProbe(buildFirewallElevatedScript({ remoteCidrs: [] }), 'firewall-elevated-empty')
+  assert.equal(empty.status, 1, empty.stderr)
+  assert.equal(String(empty.stdout || '').includes('NEW_RULE='), false, 'empty CIDR list must not create a rule')
 })

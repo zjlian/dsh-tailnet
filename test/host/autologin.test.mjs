@@ -20,7 +20,7 @@ import {
   writeAutoLoginConsent,
 } from '../../lib/host/autologin.js'
 import { AUTO_LOGIN_PORT, fetchAutoLoginToken, isValidLoginToken } from '../../lib/host/autologin-protocol.js'
-import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
+import { encodePowerShellCommand, MAX_PROMPT_CIDRS } from '../../lib/host/powershell-prompt.js'
 
 const TOKEN = 'A'.repeat(43)
 
@@ -305,4 +305,16 @@ test('autologin: consent launch encodes prompt and elevated payload without temp
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('autologin: consent prompt CIDR list is capped to keep the outer EncodedCommand below the Windows limit', () => {
+  const cidrs = Array.from({ length: 100 }, (_, i) => '10.0.' + i + '.0/24')
+  const elevated = buildAutoLoginElevatedScript({ remoteCidrs: cidrs })
+  const prompt = buildAutoLoginPromptScript({ remoteCidrs: cidrs, elevatedCommand: encodePowerShellCommand(elevated) })
+  assert.equal(MAX_PROMPT_CIDRS, 48)
+  assert.ok(encodePowerShellCommand(prompt).length < 30000, 'encoded prompt must stay well below 32767 chars')
+  assert.ok(prompt.includes('10.0.47.0/24'))
+  assert.equal(prompt.includes('10.0.48.0/24'), false)
+  assert.ok(elevated.includes("'10.0.47.0/24'"))
+  assert.equal(elevated.includes("'10.0.48.0/24'"), false)
 })

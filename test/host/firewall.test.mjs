@@ -10,7 +10,7 @@ import {
   firewallRemoteCidrs,
   promptFirewallAccess,
 } from '../../lib/host/firewall.js'
-import { encodePowerShellCommand } from '../../lib/host/powershell-prompt.js'
+import { encodePowerShellCommand, MAX_PROMPT_CIDRS } from '../../lib/host/powershell-prompt.js'
 
 test('firewall: remote CIDRs follow ZeroTier adapters and the /24–/30 scope', () => {
   const interfaces = {
@@ -131,4 +131,41 @@ test('firewall: prompt launch encodes both payloads and never passes a temp file
   assert.equal(decodedPrompt.includes('10.70.1.5'), false, 'local adapter address is not baked into the prompt')
   assert.equal(decodedPrompt.includes('New-NetFirewallRule'), false)
   assert.equal(args.includes('-ScriptHash'), false)
+})
+
+test('firewall: prompt CIDR list is capped to keep the outer EncodedCommand below the Windows limit', () => {
+  const cidrs = Array.from({ length: 100 }, (_, i) => '10.0.' + i + '.0/24')
+  const elevated = buildFirewallElevatedScript({ remoteCidrs: cidrs })
+  const prompt = buildFirewallPromptScript({ remoteCidrs: cidrs, elevatedCommand: encodePowerShellCommand(elevated) })
+  assert.equal(MAX_PROMPT_CIDRS, 48)
+  assert.ok(encodePowerShellCommand(prompt).length < 30000, 'encoded prompt must stay well below 32767 chars')
+  assert.ok(prompt.includes('10.0.47.0/24'))
+  assert.equal(prompt.includes('10.0.48.0/24'), false)
+  assert.ok(elevated.includes("'10.0.47.0/24'"))
+  assert.equal(elevated.includes("'10.0.48.0/24'"), false)
+})
+
+test('firewall: promptFirewallAccess reports and launches only the capped CIDR list', async () => {
+  const interfaces = {}
+  for (let i = 0; i < 60; i++) {
+    const id = i.toString(16).padStart(16, '0')
+    interfaces['ZeroTier One [' + id + ']'] = [{ family: 'IPv4', address: '10.1.' + i + '.5', netmask: '255.255.255.0' }]
+  }
+  const all = firewallRemoteCidrs({ interfaces })
+  assert.equal(all.length, 60)
+  const calls = []
+  const fakeSpawn = (command, args) => {
+    calls.push({ command, args })
+    return { on() { return this }, unref() { return this } }
+  }
+  const result = await promptFirewallAccess({
+    platform: 'win32', interfaces, env: {}, spawnImpl: fakeSpawn, probePortImpl: async () => true,
+  })
+  assert.equal(result.started, true)
+  assert.deepEqual(result.cidrs, all.slice(0, MAX_PROMPT_CIDRS))
+  const encodedPrompt = calls[0].args[calls[0].args.indexOf('-EncodedCommand') + 1]
+  assert.ok(encodedPrompt.length < 30000)
+  const prompt = Buffer.from(encodedPrompt, 'base64').toString('utf16le')
+  assert.ok(prompt.includes(all[47]))
+  assert.equal(prompt.includes(all[48]), false)
 })
