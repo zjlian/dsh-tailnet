@@ -96,6 +96,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 - WebView 安全基线由 DSH Desktop 桥提供：独立分区、无 Node 集成、context isolation、拒绝权限请求/下载、限制主框架导航。插件只注入一个同源 `sessionStorage` 标记。
 - 手动主机可指向任意 http(s) 地址，插件无法验证对方是 DSH；不要粘贴带 token 的链接。
 - 自动发现的过滤不是访问控制。
+- 发现安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，不要在公开 issue 披露细节。
 
 ## 限制
 
