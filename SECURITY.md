@@ -2,7 +2,7 @@
 
 ## 报告漏洞
 
-请不要在公开 issue 中披露漏洞细节。优先使用 GitHub 的私有报告渠道：打开仓库的 **Security → Report a vulnerability**（如果该入口不可用，请直接私信 [@zjlian](https://github.com/zjlian)）。
+请不要在公开 issue 中披露漏洞细节。请使用 GitHub 的私有报告渠道：打开仓库的 **Security → Report a vulnerability**（私有漏洞报告已启用）。
 
 请尽量包含：受影响版本与场景、复现步骤、影响（例如 token 泄露、越权访问），以及可选的修复建议。
 
