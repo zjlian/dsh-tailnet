@@ -87,6 +87,8 @@
 
 - **#68 复审后续**（docs-only；PR #69，本 PR 按 #69 复审再修措辞）：补「DSH 0.4.0-rc.1 兼容冒烟」小节与 `### 未验证 / 限制` 之间缺失的空行；`docs/LESSONS.md` 新增第 11 节记录 DSH 升级兼容冒烟的方法与边界。本 PR 按 #69 复审建议：覆盖范围更新至 #68；`dsh plugin --profile web add dsh-tailnet` 写全参数；空行表述用「与」；注明当时解析 0.6.8 为镜像/缓存旧版本所致（现 npm 已 0.6.10）。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
+- **`LEGACY_MIRRORED_PROFILE` 单来源**（refactor，代码精简）：`lib/host/autoserve.js` 的导出常量 `LEGACY_MIRRORED_PROFILE = 'dsh-tailnet-web'` 原先没有任何引用，`isLegacyAutoServedProfile()` 里又内联了同一字面量；改为函数引用该常量，并在现有 autoserve 用例中断言常量值与 `isLegacyAutoServedProfile(LEGACY_MIRRORED_PROFILE) === true`（用例数仍 190）。行为不变；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：

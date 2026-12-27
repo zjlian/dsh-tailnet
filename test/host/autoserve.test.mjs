@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  LEGACY_MIRRORED_PROFILE,
   commandLineProfile,
   disposeAutoServe,
   ensureZeroTierWeb,
@@ -241,8 +242,9 @@ test('autoserve: command-line profile extraction recognizes legacy profiles only
   assert.equal(commandLineProfile('dsh --profile=web --no-open'), 'web')
   assert.equal(commandLineProfile('dsh --profile "dsh-tailnet-web"'), 'dsh-tailnet-web')
   assert.equal(commandLineProfile('node server.js'), '')
+  assert.equal(LEGACY_MIRRORED_PROFILE, 'dsh-tailnet-web')
   assert.equal(isLegacyAutoServedProfile('web'), true)
-  assert.equal(isLegacyAutoServedProfile('dsh-tailnet-web'), true)
+  assert.equal(isLegacyAutoServedProfile(LEGACY_MIRRORED_PROFILE), true)
   assert.equal(isLegacyAutoServedProfile('desktop'), false)
   assert.equal(isLegacyAutoServedProfile(''), false)
 })
