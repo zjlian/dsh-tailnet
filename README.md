@@ -6,11 +6,11 @@
 
 ![我的 DSH 侧栏分组](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/sidebar-group.png)
 
-为 **DSH Desktop** 持续适配：插件会跟进 DSH 后续版本，当前已在 `0.3.0-rc.5` 实测。插件版本与最低支持范围见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
+为 **DSH Desktop** 持续适配：插件会跟进 DSH 后续版本，当前已在 `0.3.0-rc.5` 实测，并完成 `0.4.0-rc.1` 的 `dsh web` 兼容冒烟（Desktop 0.4.0 未真机复测）。插件版本与最低支持范围见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
 
 ## 环境要求
 
-DSH Desktop（整屏内嵌只在 Desktop 可用）。[package.json](package.json) 的 `engines.dsh` 只设最低版本、不设上限，以便 DSH 发布新版本后继续适配；当前已实测 `0.3.0-rc.5`。Tailscale / ZeroTier 可选，都没有时仍可用「手动主机」。
+DSH Desktop（整屏内嵌只在 Desktop 可用）。[package.json](package.json) 的 `engines.dsh` 只设最低版本、不设上限，以便 DSH 发布新版本后继续适配；当前已实测 `0.3.0-rc.5`，`0.4.0-rc.1` 的 `dsh web` 兼容冒烟也通过（见验证文档）。Tailscale / ZeroTier 可选，都没有时仍可用「手动主机」。
 
 ## 安装
 
