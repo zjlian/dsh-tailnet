@@ -93,6 +93,8 @@
 
 - **安全报告渠道**（docs-only）：新增 `SECURITY.md`（私有报告渠道、支持范围、处理约定），README「安全边界」加一行指向它；避免漏洞细节公开在 issue。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
+- **#73 复审后续**（docs-only）：reviewer 已在仓库设置中启用 GitHub Private vulnerability reporting；按复审非阻塞建议，`SECURITY.md` 去掉不可达的「直接私信 @zjlian」fallback，只保留 GitHub 私有报告渠道。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：
