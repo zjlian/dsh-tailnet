@@ -88,7 +88,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3080
 
 ## 安全边界
 
-- 打开远端 = 那台机器的 DSH owner 权限。只打开可信设备，用 Tailscale ACL / ZeroTier 网络规则限制访问。
+- 打开远端 = 那台机器的 DSH owner 权限。只打开可信设备，用 Tailscale ACL / ZeroTier 网络规则限制访问。Tailscale 新建 tailnet 的默认策略允许网内所有设备互通（含 Serve 端口），建议给运行 DSH 的设备加 tag，并用 [ACL / grants](https://tailscale.com/docs/features/access-control/acls) 只放行自己的设备。
 - 不要 Funnel；不要把 ZeroTier 的 3080 / 3081 暴露到公网或转发。
 - DSH 自身的登录认证仍然生效；`?dshHostView=1`、`window.name`、`sessionStorage` 只是隐藏 UI 的标记，不是认证。
 - 自动登录 = 信任同一 ZeroTier 网段的设备（一次本机授权 + UAC 放行 3081）。token 由 DSH Desktop Host 自身发布（`webserver/entry-url`）；插件不把它写入日志或配置，但本机扫描到已登录的对端后，对端启动令牌会出现在仅 owner 可读的 state 的 `hosts[].remoteUrl` 中（确认弹窗显示为 `***`）。3081 端点只接受 `Host: <本机 ZeroTier IP>:3081`，默认只接受 ZeroTier 子网与回环来源（防 DNS rebinding）。可用 `DSH_TAILNET_AUTO_LOGIN=0` 关闭。`DSH_TAILNET_AUTO_LOGIN_ALLOW=10.70.1.22,10.70.2.0/24` 会用该 IPv4/CIDR 列表**替换**默认子网范围（不是取交集；只应填 ZeroTier 内地址；回环 `127.0.0.1`/`::1` 始终允许）；未设置/空串/纯空白沿用默认子网，设置但无合法项则拒绝所有非回环来源。发放记录在 `%TEMP%\dsh-tailnet-autologin.log`，含 ISO 时间与 `token served to <IP>`（不含 token）。
