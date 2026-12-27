@@ -85,7 +85,7 @@
 
 - **Tailscale 默认策略提示**（docs-only）：Tailscale 官方文档（Access control / ACLs，2026-10-29 校验）说明新建 tailnet 默认允许网内所有设备互通；README「安全边界」补一句提醒给 DSH 设备加 tag 并用 ACL / grants 只放行自己的设备。顺手把上一条的「（本 PR）」改为 `PR #66`。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
-- **#68 复审后续**（docs-only）：补「DSH 0.4.0-rc.1 兼容冒烟」小节到 `### 未验证 / 限制` 之间缺失的空行；`docs/LESSONS.md` 新增第 11 节记录 DSH 升级兼容冒烟的方法与边界。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+- **#68 复审后续**（docs-only；PR #69，本 PR 按 #69 复审再修措辞）：补「DSH 0.4.0-rc.1 兼容冒烟」小节与 `### 未验证 / 限制` 之间缺失的空行；`docs/LESSONS.md` 新增第 11 节记录 DSH 升级兼容冒烟的方法与边界。本 PR 按 #69 复审建议：覆盖范围更新至 #68；`dsh plugin --profile web add dsh-tailnet` 写全参数；空行表述用「与」；注明当时解析 0.6.8 为镜像/缓存旧版本所致（现 npm 已 0.6.10）。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
