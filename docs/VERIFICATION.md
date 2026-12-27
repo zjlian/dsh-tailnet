@@ -89,6 +89,8 @@
 
 - **`LEGACY_MIRRORED_PROFILE` 单来源**（refactor，代码精简）：`lib/host/autoserve.js` 的导出常量 `LEGACY_MIRRORED_PROFILE = 'dsh-tailnet-web'` 原先没有任何引用，`isLegacyAutoServedProfile()` 里又内联了同一字面量；改为函数引用该常量，并在现有 autoserve 用例中断言常量值与 `isLegacyAutoServedProfile(LEGACY_MIRRORED_PROFILE) === true`（用例数仍 190）。行为不变；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
+- **GitHub Actions 供应链固定**（ci 安全加固）：`ci.yml` 与 `publish.yml` 里的 `actions/checkout@v7`、`actions/setup-node@v7` 共 8 处改为完整 commit SHA（`checkout@3d3c42e…` 对应 v7.0.1、`setup-node@8fccf15…` 对应 v7.2.0，行内注释版本），防 tag 被改指向其他代码；sha 已用 `git ls-remote` / GitHub API 对 tag 核对。无运行时/测试/版本改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：
