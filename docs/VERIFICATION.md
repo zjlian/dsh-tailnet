@@ -85,6 +85,8 @@
 
 - **Tailscale 默认策略提示**（docs-only）：Tailscale 官方文档（Access control / ACLs，2026-10-29 校验）说明新建 tailnet 默认允许网内所有设备互通；README「安全边界」补一句提醒给 DSH 设备加 tag 并用 ACL / grants 只放行自己的设备。顺手把上一条的「（本 PR）」改为 `PR #66`。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
+- **#68 复审后续**（docs-only）：补「DSH 0.4.0-rc.1 兼容冒烟」小节到 `### 未验证 / 限制` 之间缺失的空行；`docs/LESSONS.md` 新增第 11 节记录 DSH 升级兼容冒烟的方法与边界。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：
@@ -93,6 +95,7 @@ DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含�
 - **Host 路由**：`/__dsh_tailnet/info` 200（version 0.6.10）；token 登录（303）后 `/state` 200（含 `self` / `hosts` / `serve` / `config` / `zerotier`）；匿名 `/state` 401；`POST /state` 405；`POST /config {"confirmBeforeOpen":false}` 200 `{ok:true}` 且 `/state` 的 `config.confirmBeforeOpen` 变为 false，改回 true 后恢复。
 - **客户端**：`/` 的插件清单包含 `dsh-tailnet/client.js`（HTTP 200，257679 bytes）；ego-browser 用 token 链接打开 DSH Web 后，侧栏出现「我的 DSH」分组与「我的 DSH 设置」入口，15 秒等待后状态读取结束，显示「本机 在线」与 ZeroTier 本机地址 在线。
 - **未验证**：DSH Desktop 0.4.0-rc.1 真机（整屏 WebView、3081 自动登录、进程内反向代理、Tailscale Serve 探测）。本次仅 `dsh web` 兼容冒烟，不等同于 Desktop E2E。
+
 ### 未验证 / 限制
 
 - 真实 ZeroTier Central 账号；两台物理机的 ZeroTier 跨机发现、自动启动、防火墙/UAC、双向免配对打开已实测（见上），但个别项目子目录的远程文件读取仍受远端 DSH/OS 权限影响。
