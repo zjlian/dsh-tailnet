@@ -6,7 +6,7 @@
 
 ![我的 DSH 侧栏分组](https://raw.githubusercontent.com/zjlian/dsh-tailnet/main/docs/screenshots/sidebar-group.png)
 
-为 **DSH Desktop** 持续适配：插件会跟进 DSH 后续版本，当前已在 `0.3.0-rc.5` 实测，并完成 `0.4.0-rc.1` 的 `dsh web` 兼容冒烟（Desktop 0.4.0 未真机复测）。插件版本与最低支持范围见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
+为 **DSH Desktop** 持续适配：插件会跟进 DSH 后续版本，当前已在 `0.3.0-rc.5` 实测，并完成 `0.4.0-rc.1` 的 `dsh web` 兼容冒烟（Desktop 0.4.0 未真机复测；2026-12-27 起 npm `latest` 已指向 `0.4.0-rc.1`）。插件版本与最低支持范围见 [package.json](package.json)；逐版本历史与验证记录见 [docs/VERIFICATION.md](https://github.com/zjlian/dsh-tailnet/blob/main/docs/VERIFICATION.md)。
 
 ## 环境要求
 
