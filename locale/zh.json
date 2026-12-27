@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "我的 DSH · Tailscale / ZeroTier",
-    "description": "在 DSH Desktop 侧栏的「我的 DSH」分组里，列出同一 Tailscale 账号或 ZeroTier 网络中的其他电脑，点击即可整屏打开那台电脑的 DSH。打开远端即获得那台机器的 owner 权限（可读写文件、执行命令）。"
+    "description": "在 DSH Desktop 侧栏的「我的 DSH」分组里，列出同一 Tailscale 账号或同一 ZeroTier 网络中的其他电脑，点击即可整屏打开那台电脑的 DSH。打开远端即获得那台机器的 owner 权限（可读写文件、执行命令）。"
   }
 }
