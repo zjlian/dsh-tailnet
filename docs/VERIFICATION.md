@@ -97,6 +97,8 @@
 
 - **#75 复审后续**（docs-only）：按 #75 复审非阻塞建议，`locale/zh.json` 的 `meta.description` 由「同一 Tailscale 账号或 ZeroTier 网络」改为「同一 Tailscale 账号或同一 ZeroTier 网络」，更严谨。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
 
+- **PR #69–#76 复审教训**（docs-only）：`docs/LESSONS.md` 新增第 12 节（Actions 固定 SHA、对外简介精简、死导出清理、复审 nit 小步跟进），覆盖范围更新至 #76。无运行时/测试改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布，pre-release；npm `next` dist-tag）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：

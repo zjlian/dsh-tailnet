@@ -1,6 +1,6 @@
 # 复审教训与防回归清单
 
-> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#68）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
+> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#76）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
 
 ## 1. 测试要锁住「真实接线」
 
@@ -77,3 +77,10 @@
 - **新 DSH pre-release 先隔离冒烟，不动本机 Desktop。** DSH 0.4.0-rc.1（npm `next`）带有 Cordis 服务键分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等插件 API 变更。做法：临时 `DSH_HOME` 里安装 `@deepseek-ai/dsh@0.4.0-rc.1`，`dsh plugin --profile web add <本地 worktree>`（link 到要测的代码）后 `dsh web --no-open --port <临时端口>`；用日志里的 token 登录后 curl `/__dsh_tailnet/info`、`/state`（匿名 401 / 登录 200 / 错方法 405）与 `/config` 往返，再看 `/` 是否含 `dsh-tailnet/client.js`，以及 ego-browser 里侧栏有没有「我的 DSH」。
 - **记录只写实际测到的边界。** 只在 `dsh web` 上做了冒烟，就写「`dsh web` 兼容冒烟」，并明说 Desktop 0.4.0（WebView、3081 自动登录、进程内代理、Tailscale Serve 探测）未真机复测；审阅也按同一口径复现。
 - **两个环境小坑。** 本机 Node 25.9.0 不满足 0.4.0-rc.1 的 engines（`^24.22.3 || >=26.13.1`）：`npm install --ignore-engines` 有警告但 `dsh web` 可运行；当时 `dsh plugin --profile web add dsh-tailnet` 解析到 0.6.8（现在 npmjs 上是 0.6.10；当时应为镜像/缓存旧版本所致），要测当前 main 应直接 `add <worktree>`（生成为 `link:`）。
+
+## 12. PR #69–#76 复审补充（供应链固定、对外简介）
+
+- **GitHub Actions 固定到完整 commit SHA（PR #72）。** `ci.yml` / `publish.yml` 的 `actions/checkout@v7`、`actions/setup-node@v7` 共 8 处改为 40 位 commit SHA（行内注释 v7.0.1 / v7.2.0），防上游 tag 被改指向；升级时 SHA 与注释一起改。用 `git ls-remote` 核对 v7 与版本 tag 同 SHA，PR CI 在固定 SHA 下 success 证明可用。
+- **对外简介只留「做什么、在哪、一句风险」。** PR #75 把 `locale/zh.json` 的 `meta.description` 从 533 字砍到 118 字、`locale/en.json` 从 1071 到 262 字符，并同步 npm 简介；端口、环境变量、代理、自动登录等细节留在 README。数量词要写全：「同一 Tailscale 账号或同一 ZeroTier 网络」（PR #76）。
+- **无人引用的导出别留着（PR #71）。** 全仓扫 export 发现 `LEGACY_MIRRORED_PROFILE` 只在声明处出现、`isLegacyAutoServedProfile()` 又内联同字面量 → 改为引用常量，并在现有测试断言常量值（用例数仍 190）。
+- **复审 nit 小步跟进：** #69→#70、#73→#74、#75→#76。每个 follow-up 只改对应文案/文档并同步 VERIFICATION。`SECURITY.md` 只有 reviewer 启用 GitHub Private vulnerability reporting 后才能写「已启用」；不要写不可达的「直接私信」fallback。
