@@ -1,6 +1,6 @@
 # 复审教训与防回归清单
 
-> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#59）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
+> 来源：本仓库合并历史与 Review Agent 评论（重点 PR #21–#64）。目的不是列功劳，而是让下一次改动少踩同样的坑。能写成测试的优先补测试；测试覆盖不了的边界写进 [docs/VERIFICATION.md](VERIFICATION.md) 的「未验证 / 限制」。
 
 ## 1. 测试要锁住「真实接线」
 
@@ -65,3 +65,9 @@
 - **workflow 顶层 `permissions` 会授予所有 job。** 发布链路的 `id-token: write` 只放在 `publish` job（`verify` 继承 `contents: read`），checkout 设 `persist-credentials: false`；发布前加无 OIDC 的 `verify` job 跑 `npm ci`/test/build/lint（PR #48/#49），并写清它只覆盖 Ubuntu、不含 Windows-only 用例。
 - **模态打开后 DOM 仍会变。** 只对打开时的 `body` 子节点设 `inert` 会漏掉后续 portal；用 MutationObserver 跟踪新增并在关闭时 disconnect、按原值恢复（#46）。已记录节点被外部清 `inert` 后移除重插也要重新设 `inert`；回归测试要断言 observer disconnect（#47）。
 - **不要用一次性的文档措辞代替验证。** 发布 run 结果写清「verify 通过；publish job 成功执行，发布步骤因版本已存在而跳过」；真正 OIDC 发布仍需下次版本 bump 验证（#50）。
+
+## 10. PR #61–#64 复审补充（i18n 重复 key、状态路由错误分支）
+
+- **对象字面量会静默吞掉重复 key，求值后的 `Object.keys` 查不出来。** PR #61 的字典测试在求值前按源码文本统计声明 key 数，再与求值后的 key 数比较；初始正则只认行首，reviewer 指出同一行写两个 `"a": 1, "a": 2` 会漏检，PR #62 改为匹配行首或逗号后的带引号 key，并对「复制一行」与「同一行重复」各做一次负对照。文本扫描只覆盖当前「每行/逗号后带引号 key」的写法；若未来文案值里出现形似 key 的文本，需要改用 AST 或更严格的解析。文档措辞也要与断言的时机一致：写「求值前统计声明 key 数，再与求值后的 key 数比较」，不要写成「求值前就会失败」（#61 审阅修正）。
+- **错误分支要按「每个失败点」逐个断言不泄露。** `createStateHandler` 的 `getState` 抛错 → `getFallbackState` 成功；fallback 也抛错 → 500；peer 的 `principal` getter 抛错 → 外层 catch 500——三处都用 fake service/response 直接调 handler 覆盖，且 500 要同时断言不泄露当次触发的所有异常文本（`state exploded` / `fallback exploded` / `peer exploded`，#63 → #64 的复审补充）。只断言当前抛出的那一条，下一个失败点照样会漏。
+- **覆盖率补测优先追加到已有用例，不凑新 test()。** #63/#64 都在现有 inspection 异常用例末尾追加 handler 断言，用例总数保持 190；用单文件覆盖率核实 routes.js 88.73% → 92.00% → 92.73%（104–109、111–113、116–117）。reviewer 的变异负对照（把 `getFallbackState` 临时改成 `state=null` 应让用例失败）用来确认断言真的押在该路径上。
