@@ -71,3 +71,9 @@
 - **对象字面量会静默吞掉重复 key，求值后的 `Object.keys` 查不出来。** PR #61 的字典测试在求值前按源码文本统计声明 key 数，再与求值后的 key 数比较；初始正则只认行首，reviewer 指出同一行写两个 `"a": 1, "a": 2` 会漏检，PR #62 改为匹配行首或逗号后的带引号 key，并对「复制一行」与「同一行重复」各做一次负对照。文本扫描只覆盖当前「每行/逗号后带引号 key」的写法；若未来文案值里出现形似 key 的文本，需要改用 AST 或更严格的解析。文档措辞也要与断言的时机一致：写「求值前统计声明 key 数，再与求值后的 key 数比较」，不要写成「求值前就会失败」（#61 审阅修正）。
 - **错误分支要按「每个失败点」逐个断言不泄露。** `createStateHandler` 的 `getState` 抛错 → `getFallbackState` 成功；fallback 也抛错 → 500；peer 的 `principal` getter 抛错 → 外层 catch 500——三处都用 fake service/response 直接调 handler 覆盖，且 500 要同时断言不泄露当次触发的所有异常文本（`state exploded` / `fallback exploded` / `peer exploded`，#63 → #64 的复审补充）。只断言最后抛出的异常，会漏掉先触发错误文本的泄露。
 - **覆盖率补测优先补在最相关用例，测试数量本身不是目标。** #63/#64 都在现有 inspection 异常用例末尾追加 handler 断言，用例总数保持 190；用单文件覆盖率核实 routes.js 88.73% → 92.00% → 92.73%（104–109、111–113、116–117）。reviewer 的变异负对照（把 `getFallbackState` 临时改成 `state=null` 应让用例失败）用来确认断言真的押在该路径上。
+
+## 11. DSH 升级后的兼容冒烟（PR #68）
+
+- **新 DSH pre-release 先隔离冒烟，不动本机 Desktop。** DSH 0.4.0-rc.1（npm `next`）带有 Cordis 服务键分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等插件 API 变更。做法：临时 `DSH_HOME` 里安装 `@deepseek-ai/dsh@0.4.0-rc.1`，`dsh plugin --profile web add <本地 worktree>`（link 到要测的代码）后 `dsh web --no-open --port <临时端口>`；用日志里的 token 登录后 curl `/__dsh_tailnet/info`、`/state`（匿名 401 / 登录 200 / 错方法 405）与 `/config` 往返，再看 `/` 是否含 `dsh-tailnet/client.js`，以及 ego-browser 里侧栏有没有「我的 DSH」。
+- **记录只写实际测到的边界。** 只在 `dsh web` 上做了冒烟，就写「`dsh web` 兼容冒烟」，并明说 Desktop 0.4.0（WebView、3081 自动登录、进程内代理、Tailscale Serve 探测）未真机复测；审阅也按同一口径复现。
+- **两个环境小坑。** 本机 Node 25.9.0 不满足 0.4.0-rc.1 的 engines（`^24.22.3 || >=26.13.1`）：`npm install --ignore-engines` 有警告但 `dsh web` 可运行；当时 `dsh plugin add dsh-tailnet` 解析到 0.6.8（不是 0.6.10），要测当前 main 应直接 `add <worktree>`（生成为 `link:`）。
