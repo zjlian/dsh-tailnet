@@ -107,6 +107,8 @@
 
 - **Tailscale ACL 提示进设置帮助**（仅 UI 文案）：按 2026-12-28 社区安全反馈（tailnet 默认 ACL 允许网内设备互通，一台设备被入侵可能波及全家），在设置 →「安全注意事项」第 1 条补充 Tailscale 默认策略与「加 tag 并用 ACL 只放行自己的设备」的建议；第 4 条明确已打 tag 的设备不会被自动发现、请用「手动主机」添加（避免加 tag 收紧 ACL 后侧栏看不到 DSH 设备）。中英文同步；`npm run build` 重建的 `client.js` 与源码一致；Windows 全量 190/190、lint 0 errors、`git diff --check` 通过。
 
+- **0.6.12 发布后过期版本注记**（docs-only）：v0.6.12 已发布（npm `latest` = `0.6.12`），把 `docs/LESSONS.md` 第 11 节「现为 0.6.11」更新为「现为 0.6.12」；无运行时/测试/版本改动；Windows 全量 190/190、lint 0 errors、build 后 `client.js` 无 diff、`git diff --check` 通过。
+
 ### DSH 0.4.0-rc.1 兼容冒烟（2026-12-27）
 
 DSH 0.4.0-rc.1（2026-12-26 发布；当时 npm `next` dist-tag，2026-12-27 起 `latest` 也指向它）包含多项插件 API 变更（Cordis 服务键名分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等）。在隔离 `DSH_HOME` 的临时目录验证：
