@@ -1,6 +1,6 @@
 {
   "name": "dsh-tailnet",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "description": "Open other computers' DSH Web UI in DSH Desktop over Tailscale or ZeroTier from the native My DSH sidebar group",
   "type": "module",
   "license": "MIT",
