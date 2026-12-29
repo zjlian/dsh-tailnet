@@ -77,6 +77,8 @@
 - **新 DSH pre-release 先隔离冒烟，不动本机 Desktop。** DSH 0.4.0-rc.1（当时 npm `next`，2026-12-27 起 `latest` 也是它）带有 Cordis 服务键分隔符 `.`→`:`、`ctx.on()` 仅接受 EventOptions 等插件 API 变更。做法：临时 `DSH_HOME` 里安装 `@deepseek-ai/dsh@0.4.0-rc.1`，`dsh plugin --profile web add <本地 worktree>`（link 到要测的代码）后 `dsh web --no-open --port <临时端口>`；用日志里的 token 登录后 curl `/__dsh_tailnet/info`、`/state`（匿名 401 / 登录 200 / 错方法 405）与 `/config` 往返，再看 `/` 是否含 `dsh-tailnet/client.js`，以及 ego-browser 里侧栏有没有「我的 DSH」。
 - **记录只写实际测到的边界。** 只在 `dsh web` 上做了冒烟，就写「`dsh web` 兼容冒烟」，并明说 Desktop 0.4.0（WebView、3081 自动登录、进程内代理、Tailscale Serve 探测）未真机复测；审阅也按同一口径复现。
 - **两个环境小坑。** 本机 Node 25.9.0 不满足 0.4.0-rc.1 的 engines（`^24.22.3 || >=26.13.1`）：`npm install --ignore-engines` 有警告但 `dsh web` 可运行；当时 `dsh plugin --profile web add dsh-tailnet` 解析到 0.6.8（当时 npmjs 上已是 0.6.10，现为 0.6.12；0.6.8 应为镜像/缓存旧版本所致），要测当前 main 应直接 `add <worktree>`（生成为 `link:`）。
+- **`latest` 每次前移都要重测，不只测第一个 rc。** 0.4.0-rc.2 虽只是权限与分叉按钮的 bugfix，但 npm `latest` 已指向它（2026-12-29）；仍用同一套隔离冒烟确认 `dsh web` 的路由、配置往返与侧栏可用，再同步 README / VERIFICATION 的「当前 latest」口径。
+- **重复冒烟先清掉上一次的测试进程。** 上次遗留的 `dsh web` 会占住临时端口（`EADDRINUSE: 127.0.0.1:39082`）并锁住 `node_modules` 原生文件（`npm install` 报 `EBUSY: rename ... dsh-cua-windows`）。先用 `Get-NetTCPConnection -LocalPort <端口>` 与 `Win32_Process` 命令行确认是本仓库 `_test` 目录的测试进程再结束；用 `taskkill /T /F` 结束整棵进程树后再起新服务，并在结束时确认端口已释放。
 
 ## 12. PR #69–#76 复审补充（供应链固定、对外简介）
 
